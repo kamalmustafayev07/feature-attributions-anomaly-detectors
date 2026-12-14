@@ -1,4 +1,4 @@
-"""Wall-clock (time.perf_counter) and peak RSS (psutil peak working set on Windows) logging as JSON."""
+"""Wall-clock (time.perf_counter), Python-heap peak per block (tracemalloc; numpy yes, torch no) and process peak RSS, as JSON."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import os
 import platform
 import socket
 import time
+import tracemalloc
 from pathlib import Path
 from typing import Any
 
@@ -39,23 +40,37 @@ def environment_info() -> dict[str, Any]:
 
 
 class Timer:
-    """``with Timer() as t: ...; t.seconds`` using ``time.perf_counter``."""
+    """``with Timer() as t: ...; t.seconds, t.peak_bytes`` (tracemalloc peak reset on entry)."""
 
     def __init__(self) -> None:
         self.start = 0.0
         self.seconds = 0.0
+        self.peak_bytes = 0
+        self._started_tracing = False
 
     def __enter__(self) -> "Timer":
+        if not tracemalloc.is_tracing():
+            tracemalloc.start()
+            self._started_tracing = True
+        tracemalloc.reset_peak()
         self.start = time.perf_counter()
         return self
 
     def __exit__(self, *exc: object) -> None:
         self.seconds = time.perf_counter() - self.start
+        self.peak_bytes = int(tracemalloc.get_traced_memory()[1])
+        if self._started_tracing:
+            tracemalloc.stop()
+            self._started_tracing = False
 
 
-def runtime_record(label: str, seconds: float, n_items: int | None = None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+def runtime_record(
+    label: str, seconds: float, n_items: int | None = None, extra: dict[str, Any] | None = None, python_peak_bytes: int | None = None
+) -> dict[str, Any]:
     """One runtime entry (per-item time is derived when ``n_items`` is given)."""
     rec: dict[str, Any] = {"label": label, "seconds": float(seconds), "peak_rss_bytes": peak_rss_bytes()}
+    if python_peak_bytes is not None:
+        rec["python_peak_bytes"] = int(python_peak_bytes)
     if n_items:
         rec["n_items"] = int(n_items)
         rec["seconds_per_item"] = float(seconds) / int(n_items)

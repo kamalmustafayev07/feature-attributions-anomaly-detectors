@@ -1,0 +1,12 @@
+# Ablation B: remove the whole length/duration family (len_weighted is rho = 1.0 with duration on the train nominals;
+# var_div_len and var_div_duration divide by removed features). See docs/decisions.md #3.
+include:
+  - base.yaml
+
+run_name: ablation_B
+
+features:
+  exclude: [len, duration, gaps_squared, len_weighted, var_div_len, var_div_duration]
+
+stability:
+  n_copies: 15

@@ -7,14 +7,14 @@ from typing import Any
 
 import numpy as np
 import shap
-from sklearn.ensemble._iforest import _average_path_length  # TODO(verify): private sklearn import; check it still exists in 1.9.0
+from sklearn.ensemble._iforest import _average_path_length  # private sklearn import (pinned 1.9.0)
 
 from opssat_xai.contracts import check_attribution, check_matrix
 
 
 def _shap_values_2d(explainer: shap.TreeExplainer, X: np.ndarray) -> np.ndarray:
     phi = np.asarray(explainer.shap_values(X))
-    if phi.ndim == 3:  # TODO(verify): shap version returning (n, d, n_outputs) for single-output forests
+    if phi.ndim == 3:  # (n, d, n_outputs) in some shap versions
         phi = phi[:, :, 0]
     return phi.astype(np.float64)
 

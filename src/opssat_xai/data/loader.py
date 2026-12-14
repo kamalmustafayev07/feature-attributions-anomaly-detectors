@@ -59,7 +59,6 @@ def validate_dataset(df: pd.DataFrame, cfg: dict[str, Any], md5: str | None = No
     """Check hash, row count, configured columns and Table 1 class counts; return the observed counts."""
     data_cfg = cfg["data"]
     cols = data_cfg["columns"]
-    # TODO(verify): column names below come from configs/data.yaml and must be confirmed against the real CSV header.
     expected_md5 = data_cfg.get("dataset_md5")
     if md5 is not None and expected_md5 and md5.lower() != str(expected_md5).lower():
         raise DatasetValidationError(f"dataset.csv MD5 mismatch: got {md5}, expected {expected_md5}")

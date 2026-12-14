@@ -19,7 +19,7 @@ from opssat_xai.contracts import STABILITY_COLUMNS
 from opssat_xai.data.preprocess import load_standardized_data
 from opssat_xai.detectors import load_fitted, model_filename
 from opssat_xai.explainers import build_shap_explainer, load_attributions, shap_method_for
-from opssat_xai.explainers.base import explain_with_checkpoint
+from opssat_xai.explainers.base import explain_with_checkpoint, model_fingerprint
 from opssat_xai.explainers.dev import DevExplainer
 from opssat_xai.explainers.rnd import RndExplainer
 from opssat_xai.io import finish_manifest, start_manifest, write_csv
@@ -56,7 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         if (run_dir / "stability.csv").exists() and not (args.force or args.resume):
             raise FileExistsError(f"{run_dir / 'stability.csv'} already exists; pass --force")
         manifest = start_manifest(cfg, "scripts/run_stability.py")
-        det = load_fitted(name, det_dir / model_filename(name, cfg))
+        model_path = det_dir / model_filename(name, cfg)
+        det = load_fitted(name, model_path)
+        checkpoint = run_dir / "checkpoints" / "shap_stability.npz"
+        if args.force and not args.resume and checkpoint.exists():
+            checkpoint.unlink()
         A = load_attributions(run_dir / "attributions_clean.npz")
         tps = np.flatnonzero(A["is_tp"])
         X = data.X_test[A["test_positions"][tps]]
@@ -82,8 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         explainer = build_shap_explainer(det, cfg, data.X_train_nominal, method)
         with Timer() as t_shap:
             if method == "shap_kernel":
-                shap_c = explain_with_checkpoint(explainer, X_keep, ids_keep, run_dir / "checkpoints" / "shap_stability.npz",
-                                                 every=int(s_cfg.get("checkpoint_every", 10)) * max(1, n_copies), log=log.info)
+                shap_c = explain_with_checkpoint(explainer, X_keep, ids_keep, checkpoint,
+                                                 every=int(s_cfg.get("checkpoint_every", 10)) * max(1, n_copies), log=log.info,
+                                                 fingerprint=model_fingerprint(model_path, cfg, method))
             else:
                 shap_c = explainer.attribute(X_keep, ids_keep) if len(X_keep) else np.empty((0, data.d))
         dev_c = DevExplainer().attribute(X_keep, ids_keep) if len(X_keep) else np.empty((0, data.d))
@@ -114,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(stab) and stab["retained"].any():
             written.append(plot_stability_boxes(stab, name, figures_dir(cfg, f"stability_{name}.png")))
         written.append(write_runtime_json(run_dir / "runtime_stability.json",
-                                          [runtime_record(f"{name}_{method}_stability", t_shap.seconds, n_items=int(keep.sum()))],
+                                          [runtime_record(f"{name}_{method}_stability", t_shap.seconds, python_peak_bytes=t_shap.peak_bytes, n_items=int(keep.sum()))],
                                           {"stage": "stability", "detector": name, "n_copies": n_copies, "sigma": sigma}))
         written.append(finish_manifest(manifest, run_dir, written, filename="manifest_stability.json"))
     for p in written:

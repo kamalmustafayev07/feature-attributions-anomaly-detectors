@@ -7,7 +7,6 @@ from opssat_xai.explainers.base import explain_with_checkpoint, score_function
 from opssat_xai.explainers.dev import DevExplainer
 from opssat_xai.explainers.rankings import rank, rank_abs, top_k
 from opssat_xai.explainers.rnd import RndExplainer
-from opssat_xai.explainers.shap_gradient import GradientShapExplainer, compare_attributions, select_background
 from opssat_xai.explainers.shap_kernel import KernelShapExplainer, make_background
 from opssat_xai.explainers.shap_tree import TreeShapExplainer, check_additivity
 
@@ -42,15 +41,13 @@ def test_kernelshap_irrelevant_feature_and_local_accuracy():
     assert np.array_equal(attr, expl.attribute(x, np.array([0])))  # seeded per row
 
 
-def test_gradientshap_shape_and_comparison(standardized_arrays):
+def test_kernelshap_on_autoencoder(standardized_arrays):
     d = standardized_arrays
     ae = AutoencoderDetector(input_dim=d.d, max_epochs=3, seed=0).fit(d.X_train_nominal)
-    expl = GradientShapExplainer(ae.score_module(), select_background(d.X_train_nominal, 20, seed=0), nsamples=20, seed=0)
-    attr = expl.attribute(d.X_val[:3])
+    expl = KernelShapExplainer(score_function(ae), make_background(d.X_train_nominal, 10), n_features=d.d, nsamples=100, seed=0)
+    attr = expl.attribute(d.X_val[:3], np.arange(3))
     assert attr.shape == (3, d.d) and np.all(np.isfinite(attr))
-    assert np.array_equal(attr, expl.attribute(d.X_val[:3]))
-    cmp = compare_attributions(attr, attr)
-    assert np.allclose(cmp["spearman"], 1.0)
+    assert np.array_equal(attr, expl.attribute(d.X_val[:3], np.arange(3)))
 
 
 def test_dev_and_rnd():
@@ -91,6 +88,16 @@ def test_checkpoint_resume(tmp_path):
     out2 = explain_with_checkpoint(Counting(), X, ids, path, every=2)
     assert np.array_equal(out2, out) and len(calls) == 5  # nothing recomputed
     # partial checkpoint -> only the missing rows are computed
-    np.savez(path, row_ids=ids, attr=np.where(np.arange(5)[:, None] < 3, np.abs(X), np.nan), done=np.arange(5) < 3)
+    np.savez(path, row_ids=ids, X=X, attr=np.where(np.arange(5)[:, None] < 3, np.abs(X), np.nan), done=np.arange(5) < 3,
+             fingerprint=np.asarray(""))
     out3 = explain_with_checkpoint(Counting(), X, ids, path, every=2)
     assert np.array_equal(out3, out) and calls[5:] == [3, 4]
+    # different fingerprint -> recomputed
+    del calls[:]
+    out4 = explain_with_checkpoint(Counting(), X, ids, path, every=2, fingerprint="other-model")
+    assert np.array_equal(out4, out) and calls == [0, 1, 2, 3, 4]
+    # legacy checkpoint without X / fingerprint -> recomputed
+    np.savez(path, row_ids=ids, attr=np.abs(X), done=np.ones(5, dtype=bool))
+    del calls[:]
+    explain_with_checkpoint(Counting(), X, ids, path, every=2)
+    assert calls == [0, 1, 2, 3, 4]

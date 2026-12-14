@@ -43,18 +43,6 @@ class AutoencoderNet(nn.Module):
         return self.decoder(self.encoder(x))
 
 
-class ScoreModule(nn.Module):
-    """Wraps a trained net so that ``forward(x)`` returns the scalar anomaly score (per-row MSE), shape ``(n, 1)``."""
-
-    def __init__(self, net: AutoencoderNet) -> None:
-        super().__init__()
-        self.net = net
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Per-row reconstruction MSE as an ``(n, 1)`` tensor."""
-        return ((self.net(x) - x) ** 2).mean(dim=1, keepdim=True)
-
-
 class AutoencoderDetector:
     """Autoencoder behind the common detector contract (fit / score / threshold / predict)."""
 
@@ -160,11 +148,6 @@ class AutoencoderDetector:
     def predict(self, X: np.ndarray) -> np.ndarray:
         """``score(X) >= threshold``."""
         return predict_from_scores(self.score(X), self.threshold, self.name)
-
-    def score_module(self) -> ScoreModule:
-        """Torch module returning the scalar score, for shap.GradientExplainer."""
-        require_fitted(self.net, self.name)
-        return ScoreModule(self.net).eval()
 
     def save(self, path: str | Path) -> Path:
         """Save weights and hyper-parameters with ``torch.save``."""

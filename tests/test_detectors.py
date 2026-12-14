@@ -92,3 +92,4 @@ def test_metrics_and_chance_rule():
     assert ci["pr_auc_ci_low"] <= ci["pr_auc"] <= ci["pr_auc_ci_high"]
     assert chance_pr_auc(y) == pytest.approx(1 / 3)
     assert at_chance(0.2, 0.5, 1 / 3) and not at_chance(0.5, 0.9, 1 / 3)
+    assert at_chance(0.1, 0.3, 1 / 3)  # worse than random

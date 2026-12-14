@@ -17,9 +17,10 @@ TABLES = {
     "final_faithfulness": ("stats/final_faithfulness.csv", "Paired comparisons of SHAP against DEV and RND on per-anomaly AUDC (true positives)."),
     "stability_summary": ("stats/stability_summary.csv", "Stability metrics per explainer with 95% bootstrap CIs and retention rate."),
     "final_stability": ("stats/final_stability.csv", "Paired comparisons of SHAP against DEV and RND on stability metrics."),
+    "final_faithfulness_all_anomalies": ("stats/final_faithfulness_all_anomalies.csv", "Appendix: paired comparisons on all test anomalies (not only true positives)."),
     "group_rankings": ("robustness/group_rankings.csv", "Group-level agreement between SHAP and DEV."),
     "false_positives": ("robustness/false_positives.csv", "Top features of test false positives."),
-    "runtime": ("robustness/runtime/summary.csv", "Runtime and peak RSS per stage."),
+    "runtime": ("robustness/runtime/summary.csv", "Runtime and memory per stage."),
 }
 
 

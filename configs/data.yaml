@@ -6,12 +6,12 @@ data:
   segments_md5: 72f109630abb933a386106897a631188
   n_rows: 2123
   # Non-feature column names. The loader selects feature columns by the explicit list below,
-  # never by "everything numeric".
+  # never by "everything numeric". Header: segment,anomaly,train,channel,sampling,<18 features>.
   columns:
-    segment_id: segment   # TODO(verify): exact header of the segment-id column in dataset.csv
-    channel: channel      # TODO(verify): exact header of the channel column
-    label: anomaly        # TODO(verify): exact header and encoding (0/1) of the anomaly label
-    train: train          # TODO(verify): exact header and encoding (bool vs string) of the official split column
+    segment_id: segment
+    channel: channel
+    label: anomaly
+    train: train
   label_positive: 1       # value of the label column that marks an anomaly
   expected_counts:        # Table 1 of Ruszczak et al. 2025 and the released file (1,594 train rows)
     train_nominal: 1273
@@ -20,8 +20,7 @@ data:
     test_anomaly: 113
 
 features:
-  # Names as in the benchmark paper (Fig. 2). TODO(verify): confirm exact CSV headers on 2026-11-06
-  # and record any spelling differences in docs/decisions.md.
+  # Names as in the benchmark paper (Fig. 2) and the CSV header.
   names:
     - mean
     - var

@@ -33,7 +33,7 @@ Check on Windows with `certutil -hashfile data\raw\dataset.csv MD5`, then verify
 uv run python -m opssat_xai.data.loader --verify
 ```
 
-The column names in `configs/data.yaml` (`segment`, `channel`, `anomaly`, `train`) are assumptions marked `TODO(verify)`; confirm them against the CSV header on first use and record any difference in `docs/decisions.md`.
+Column names are in `configs/data.yaml`.
 
 ## Running
 
@@ -56,7 +56,10 @@ One command for everything (stages run as subprocesses; `--level 1` = deletion u
 uv run python scripts/run_all.py --config configs/base.yaml --level 1
 uv run python scripts/run_all.py --config configs/base.yaml --level 2
 uv run python scripts/run_all.py --config configs/ablation_A.yaml --level 2   # ablation A: without len, duration, gaps_squared
+uv run python scripts/run_all.py --config configs/ablation_B.yaml --level 2   # ablation B: also without len_weighted, var_div_len, var_div_duration
 ```
+
+`--force` recomputes a stage and discards its KernelSHAP checkpoints; `--resume` continues from them (a checkpoint is reused only for the same model file, explainer settings and rows).
 
 Restrict to some detectors with `--detectors iforest ocsvm`. Compare two result trees (fresh clone, Docker) within tolerances:
 
@@ -89,7 +92,7 @@ results/<run>/tables/                       Markdown and LaTeX exports of the ta
 figures/<run>/                              faithfulness curves, stability box plots, example attributions, ablation comparison
 ```
 
-`<run>` is `main` for `configs/base.yaml` and `ablation_A` for `configs/ablation_A.yaml`.
+`<run>` is `main`, `ablation_A` or `ablation_B` after the config used. `detection/<det>_test_metrics_fpr05.json` is the secondary operating point (validation 5%-FPR threshold).
 
 ## Reproducibility
 
@@ -101,23 +104,28 @@ Expected agreement across machines (encoded in `scripts/compare_results.py`):
 |---|---|
 | splits, scaler, Isolation Forest scores, TreeSHAP, DEV, RND, faithfulness curves and AUDC for `iforest` | bit-identical (tolerance 1e-6) |
 | One-Class SVM scores | 1e-6 |
-| KernelSHAP attributions (`ocsvm`, `knn`) and everything derived from them | ~1e-3 (different BLAS libraries) |
+| KernelSHAP attributions (`ocsvm`, `knn`, `autoencoder`) and everything derived from them (`stats/`, `robustness/`, `tables/`) | ~1e-3 (different BLAS libraries) |
 | autoencoder scores | ~1e-5 |
-| GradientSHAP attributions (`autoencoder`) and everything derived from them | ~1e-3 |
+| timing and memory columns (`seconds`, `python_peak_bytes`, `peak_rss_bytes`) | not compared (machine-dependent) |
+
+`run_all.py` writes `results/<run>/CHECKSUMS.txt` (SHA-256 of every result file except figures); check a copy with `uv run python scripts/checksum_results.py --dir results/main --verify`.
+
+Each timed block records wall-clock seconds, the tracemalloc peak (numpy, not torch) and the process peak RSS; see `robustness/runtime/summary.csv`.
 
 ## Status
 
 | Component | Status |
 |---|---|
-| Loader with MD5 / row count / column / Table 1 assertions (`src/opssat_xai/data/loader.py`) | implemented; **needs manual verification** of the real CSV column names (`TODO(verify)` in `configs/data.yaml`) |
+| Loader with MD5 / row count / column / Table 1 assertions (`src/opssat_xai/data/loader.py`) | implemented, verified on the Zenodo v2 file |
 | Validation split (20% of training nominals stratified by channel + all training anomalies), `splits.json` | implemented, unit-tested on synthetic data |
 | StandardScaler on train nominals only, `features.exclude` for ablation A | implemented, unit-tested |
 | Isolation Forest, One-Class SVM (validation grid), kNN fallback | implemented, unit-tested (score sign matches sklearn) |
 | PyTorch autoencoder (18-8-4-8-18, CPU, deterministic) | implemented, unit-tested (two fits identical, score = per-row MSE) |
 | Detection metrics, bootstrap CIs, max-F1 threshold, 5%-FPR secondary threshold, chance-level rule | implemented, unit-tested |
-| TreeSHAP + additivity check | implemented, unit-tested; private sklearn import marked `TODO(verify)` |
-| KernelSHAP with k-means background, per-row seeds, checkpoint/resume | implemented, unit-tested on a toy model; **needs the Nov 7 timing pilot** on real OC-SVM |
-| GradientSHAP for the autoencoder + gradient-vs-kernel comparison | implemented, smoke-tested; which one to use is decided from `gradient_vs_kernel.csv` (`TODO(verify)` in `configs/explainers.yaml`) |
+| TreeSHAP + additivity check | implemented, unit-tested |
+| KernelSHAP with k-means background, per-row seeds, checkpoint/resume | implemented, unit-tested; OC-SVM ~2.3 s/row |
+| Validation score-distribution figure | `figures/<run>/score_distributions_validation.png` |
+| Result checksums | `results/<run>/CHECKSUMS.txt`, `scripts/checksum_results.py --verify` |
 | DEV, RND, signed / absolute rankings | implemented, unit-tested |
 | R1 / R2 replacement, batched deletion / insertion curves, AUDC | implemented, unit-tested |
 | Rank / z normalization against validation nominals, saturation check | implemented, unit-tested |
@@ -125,7 +133,7 @@ Expected agreement across machines (encoded in `scripts/compare_results.py`):
 | Bootstrap, paired comparisons, Wilcoxon, Cohen's d_z, Cliff's delta, Holm, verdict rules, required n | implemented, unit-tested |
 | Correlation groups, group-level rankings, disagreement and false-positive subsets, runtime logging | implemented; **not yet run on real data** |
 | Scripts `prepare_data` ... `run_robustness`, `run_all`, `compare_results`, `make_tables` | implemented; exercised only on synthetic data (see `docs/reproduction_log.md` for real runs) |
-| Example figures with raw segments from `segments.csv` | implemented; **needs manual verification** of the `segments.csv` columns (`TODO(verify)` in `plotting/examples.py`) |
+| Example figures with raw segments from `segments.csv` | implemented |
 | Dockerfile | written; **build not yet verified** (record the image digest in `docs/reproduction_log.md`) |
 
 No experimental results are reported here by design; see `docs/` once runs exist.

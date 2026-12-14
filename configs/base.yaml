@@ -26,8 +26,12 @@ threads:
 stats:
   bootstrap_B: 2000
   alpha: 0.05
-  equivalence_margin: 0.05     # +/- margin for the "equivalent" / "better" verdict rules
-  verdict_rules: "frozen 2026-11-05 (execution plan, section 1.2 #10)"
+  equivalence_margin: 0.05     # +/- margin for the "equivalent" / "better" verdict rules (rank scale, stability metrics)
+  equivalence_margin_z: 0.25   # same rule on z-normalized AUDC, in validation-nominal SDs
+  stability_bounds:            # Q2: "stable" if both CIs lie above these
+    jaccard3: 0.5
+    spearman: 0.7
+  verdict_rules: "frozen 2026-11-05 (execution plan, section 1.2 #10); z margin and Q2 bounds: docs/decisions.md #1, #4"
 
 robustness:
   correlation_threshold: 0.8   # |Spearman rho| >= threshold groups two features

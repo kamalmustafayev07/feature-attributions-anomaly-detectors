@@ -108,10 +108,12 @@ def main(argv: list[str] | None = None) -> int:
         for strategy_name in sorted({s for s, _ in pairs}):
             sub = long_df[(long_df["strategy"] == strategy_name) & long_df["anomaly_id"].map(tp_map)]
             if len(sub):
-                written.append(plot_faithfulness_curves(sub, name, strategy_name, figures_dir(cfg, f"faithfulness_{name}_{strategy_name}.png"),
-                                                        seed=int(cfg["seed"])))
+                for score_col, suffix in (("score_rank", ""), ("score_z", "_z")):
+                    written.append(plot_faithfulness_curves(sub, name, strategy_name,
+                                                            figures_dir(cfg, f"faithfulness_{name}_{strategy_name}{suffix}.png"),
+                                                            score_col=score_col, seed=int(cfg["seed"])))
         written.append(write_runtime_json(run_dir / "runtime_faithfulness.json",
-                                          [runtime_record(f"{name}_faithfulness", t_all.seconds, n_items=len(anomalies))],
+                                          [runtime_record(f"{name}_faithfulness", t_all.seconds, python_peak_bytes=t_all.peak_bytes, n_items=len(anomalies))],
                                           {"stage": "faithfulness", "detector": name}))
         written.append(finish_manifest(manifest, run_dir, written, filename="manifest_faithfulness.json"))
     for p in written:

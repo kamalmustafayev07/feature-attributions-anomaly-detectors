@@ -13,10 +13,7 @@ from opssat_xai.plotting import EXPLAINER_LABELS, explainer_color, style_axes
 
 
 def load_segment(segments_csv: str | Path, segment_id: object, cfg_columns: dict[str, str]) -> pd.DataFrame | None:
-    """Rows of segments.csv for one segment id, or ``None`` if the file or id is missing.
-
-    TODO(verify): segments.csv column names (segment id, timestamp, value) are unknown until inspected on 2026-11-06.
-    """
+    """Rows of segments.csv (columns channel,timestamp,value,label,sampling,anomaly,segment,train) for one segment id, or ``None``."""
     p = resolve(segments_csv)
     if not p.exists():
         return None

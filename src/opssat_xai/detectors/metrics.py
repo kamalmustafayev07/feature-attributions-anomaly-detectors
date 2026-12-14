@@ -77,8 +77,8 @@ def chance_pr_auc(y: np.ndarray) -> float:
 
 
 def at_chance(ci_low: float, ci_high: float, chance: float) -> bool:
-    """Proposal rule R1: a detector is 'at chance' if the PR-AUC CI contains the chance level."""
-    return bool(ci_low <= chance <= ci_high)
+    """A detector is 'at chance' unless its PR-AUC CI lies entirely above the chance level (covers worse-than-random too)."""
+    return bool(ci_low <= chance)
 
 
 def evaluate_detector(detector: Any, X: np.ndarray, y: np.ndarray, B: int, seed: int, alpha: float = 0.05) -> dict[str, Any]:

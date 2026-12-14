@@ -1,5 +1,5 @@
 """Single entry point: prepare_data -> run_detection -> run_attributions -> run_faithfulness -> run_stability ->
-run_stats -> run_robustness for every detector in ``detectors_in_scope``.
+run_stats -> run_robustness -> make_tables for every detector in ``detectors_in_scope``.
 
 ``--level 1`` runs deletion under R1 and R2, insertion under R1 only, 15 stability copies and no robustness stage.
 Each stage runs as a subprocess with the same interpreter and writes its own manifest; this script writes
@@ -16,9 +16,9 @@ import time
 from pathlib import Path
 
 from opssat_xai.config import build_parser, config_from_args, figures_dir, processed_dir, results_dir
-from opssat_xai.io import finish_manifest, relative_to_root, repo_root, resolve, start_manifest
+from opssat_xai.io import finish_manifest, relative_to_root, repo_root, resolve, start_manifest, write_checksums
 
-STAGES = ["prepare_data", "run_detection", "run_attributions", "run_faithfulness", "run_stability", "run_stats", "run_robustness"]
+STAGES = ["prepare_data", "run_detection", "run_attributions", "run_faithfulness", "run_stability", "run_stats", "run_robustness", "make_tables"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     stages = [s for s in STAGES if not (level == 1 and s == "run_robustness")]
     for stage in stages:
         cmd = [sys.executable, str(repo_root() / "scripts" / f"{stage}.py"), *common]
-        if stage not in ("prepare_data",):
+        if stage not in ("prepare_data", "make_tables"):
             cmd += det_args
         result = subprocess.run(cmd, cwd=repo_root(), stdout=subprocess.DEVNULL)
         if result.returncode != 0:
@@ -60,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
 
     run_root = results_dir(cfg_after)
     finish_manifest(manifest, run_root, [])
+    write_checksums(run_root)
     written = sorted(
         p for root in (run_root, figures_dir(cfg_after), processed_dir(cfg_after), resolve(cfg_after["splits"]["splits_file"]).parent)
         for p in Path(root).rglob("*") if p.is_file() and p.stat().st_mtime >= start - 1

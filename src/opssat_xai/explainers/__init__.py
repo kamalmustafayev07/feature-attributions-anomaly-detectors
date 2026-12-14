@@ -16,14 +16,13 @@ from opssat_xai.seeds import int_seed
 
 
 def shap_method_for(detector_name: str, cfg: dict[str, Any]) -> str:
-    """Configured SHAP flavour (shap_tree / shap_kernel / shap_gradient) for a detector."""
+    """Configured SHAP flavour (shap_tree / shap_kernel) for a detector."""
     return str(cfg["explainers"]["shap_for_detector"][detector_name])
 
 
 def build_shap_explainer(detector: Any, cfg: dict[str, Any], X_train_nominal: np.ndarray, method: str | None = None) -> Any:
     """Instantiate the SHAP explainer for ``detector`` (background built from the standardized train nominals)."""
     from opssat_xai.explainers.base import score_function
-    from opssat_xai.explainers.shap_gradient import GradientShapExplainer, select_background
     from opssat_xai.explainers.shap_kernel import KernelShapExplainer, make_background
     from opssat_xai.explainers.shap_tree import TreeShapExplainer
 
@@ -38,12 +37,7 @@ def build_shap_explainer(detector: Any, cfg: dict[str, Any], X_train_nominal: np
         background = make_background(X_train_nominal, int(k.get("background_size", 100)))
         return KernelShapExplainer(score_function(detector), background, n_features=d, nsamples=int(k.get("nsamples", 2048)),
                                    l1_reg=str(k.get("l1_reg", "num_features")), seed=int_seed(seed, "shap_kernel", detector.name))
-    if method == "shap_gradient":
-        g = ecfg["shap_gradient"]
-        background = select_background(X_train_nominal, int(g.get("background_size", 100)), seed=seed)
-        return GradientShapExplainer(detector.score_module(), background, nsamples=int(g.get("nsamples", 200)),
-                                     seed=int_seed(seed, "shap_gradient", detector.name))
-    raise ValueError(f"Unknown SHAP method '{method}'")
+    raise ValueError(f"Unknown SHAP method '{method}' (expected shap_tree or shap_kernel)")
 
 
 def save_attributions(path: str | Path, **arrays: Any) -> Path:

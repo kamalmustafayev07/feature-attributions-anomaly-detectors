@@ -98,6 +98,46 @@ def read_csv(path: str | Path) -> pd.DataFrame:
     return pd.read_csv(resolve(path))
 
 
+CHECKSUM_FILE = "CHECKSUMS.txt"
+CHECKSUM_SUFFIXES = (".csv", ".npz", ".json", ".joblib", ".pt", ".md", ".tex")
+
+
+def sha256sum(path: str | Path, chunk_size: int = 1 << 20) -> str:
+    """SHA-256 hex digest of a file."""
+    import hashlib
+
+    h = hashlib.sha256()
+    with resolve(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(chunk_size), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_checksums(root: str | Path, filename: str = CHECKSUM_FILE) -> Path:
+    """Write ``<root>/CHECKSUMS.txt``: ``sha256  relative/path`` for every result file under ``root`` (figures excluded)."""
+    r = resolve(root)
+    lines = []
+    for p in sorted(q for q in r.rglob("*") if q.is_file() and q.suffix in CHECKSUM_SUFFIXES and q.name != filename):
+        lines.append(f"{sha256sum(p)}  {p.relative_to(r).as_posix()}")
+    out = r / filename
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
+def verify_checksums(root: str | Path, filename: str = CHECKSUM_FILE) -> list[str]:
+    """Relative paths whose SHA-256 differs from ``CHECKSUMS.txt`` or that are missing."""
+    r = resolve(root)
+    bad: list[str] = []
+    for line in (r / filename).read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        digest, rel = line.split("  ", 1)
+        p = r / rel
+        if not p.exists() or sha256sum(p) != digest:
+            bad.append(rel)
+    return bad
+
+
 def git_commit_hash() -> str | None:
     """Current git commit hash, or ``None`` when git or the repository is unavailable."""
     try:

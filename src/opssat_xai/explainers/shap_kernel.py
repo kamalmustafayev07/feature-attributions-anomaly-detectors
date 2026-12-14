@@ -15,7 +15,6 @@ from opssat_xai.seeds import int_seed
 def make_background(X_train_nominal: np.ndarray, size: int = 100) -> Any:
     """``shap.kmeans`` summary of the standardized train nominals (weighted centroids)."""
     X = check_matrix(X_train_nominal)
-    # TODO(verify): shap.kmeans uses sklearn KMeans with a fixed random_state internally in the installed version
     return shap.kmeans(X, int(min(size, X.shape[0])))
 
 
@@ -51,7 +50,6 @@ class KernelShapExplainer:
         for i in range(n):
             np.random.seed(int_seed(self.seed, "kernel", int(ids[i])))
             sv = self.explainer.shap_values(X[i:i + 1], nsamples=self.nsamples, l1_reg=self.l1_reg, silent=True)
-            # TODO(verify): return shape of KernelExplainer.shap_values for a scalar-output function in the installed shap
             out[i] = np.asarray(sv, dtype=np.float64).reshape(-1)[:d]
         return check_attribution(out, X)
 

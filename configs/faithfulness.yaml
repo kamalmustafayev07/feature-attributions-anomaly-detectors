@@ -11,3 +11,5 @@ faithfulness:
     reference: validation_nominals   # ECDF (rank) and mean/std (z) of the validation-nominal scores
     primary: rank
     saturation_switch_fraction: 0.5  # if > 50% of clean TPs have rank == 1.0, headline tables switch to z (decided once, at C3)
+    # Headline scale per detector (docs/decisions.md #1). Empty = derive from the saturation rule at run time.
+    primary_per_detector: {iforest: rank, ocsvm: z, knn: z, autoencoder: z}
