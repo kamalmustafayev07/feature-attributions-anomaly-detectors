@@ -28,3 +28,6 @@ Thumbs.db
 
 # Working documents kept out of the code repository
 *.docx
+
+# Paper and slides (kept out of the code repository)
+reports/

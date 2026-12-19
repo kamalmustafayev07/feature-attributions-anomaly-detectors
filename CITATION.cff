@@ -8,7 +8,7 @@ repository-code: "https://github.com/TODO/opssat-xai-faithfulness"  # TODO(verif
 authors:
   - family-names: Mustafayev
     given-names: Kamal
-  - family-names: "TODO(verify)"
+  - family-names: Babayev
     given-names: Huseyn
 keywords:
   - anomaly detection

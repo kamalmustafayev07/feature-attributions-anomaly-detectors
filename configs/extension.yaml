@@ -1,0 +1,9 @@
+# Extension: explain the two optional detectors (kNN, autoencoder) with the same pipeline and
+# settings as main (18 features, 30 stability copies). A separate run, so the Holm correction
+# and every number in results/main stay unchanged.
+include:
+  - base.yaml
+
+run_name: extension
+
+detectors_in_scope: [knn, autoencoder]

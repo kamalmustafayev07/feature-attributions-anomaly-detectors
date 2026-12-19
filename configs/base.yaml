@@ -17,7 +17,8 @@ paths:
   results: results
   figures: figures
 
-detectors_in_scope: [iforest, ocsvm, autoencoder]   # knn is the optional fallback (see detectors.yaml)
+detectors_in_scope: [iforest, ocsvm]   # knn and autoencoder are the optional fallbacks (see detectors.yaml)
+
 
 threads:
   torch: 1              # torch.set_num_threads during autoencoder fit
