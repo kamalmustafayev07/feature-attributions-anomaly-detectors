@@ -1,5 +1,8 @@
-"""TreeSHAP for the Isolation Forest. TreeSHAP explains the mean path length h(x); shorter = more anomalous,
-so the attribution toward anomaly is ``-phi``."""
+"""TreeSHAP, which we use for Isolation Forest. It is exact and fast.
+
+TreeSHAP explains the path length in the trees. Anomalies have short paths, so we flip the
+sign. Positive values then mean "more anomalous".
+"""
 
 from __future__ import annotations
 
@@ -7,20 +10,20 @@ from typing import Any
 
 import numpy as np
 import shap
-from sklearn.ensemble._iforest import _average_path_length  # private sklearn import (pinned 1.9.0)
+from sklearn.ensemble._iforest import _average_path_length  # private function, works with scikit-learn 1.9.0
 
 from opssat_xai.contracts import check_attribution, check_matrix
 
 
 def _shap_values_2d(explainer: shap.TreeExplainer, X: np.ndarray) -> np.ndarray:
     phi = np.asarray(explainer.shap_values(X))
-    if phi.ndim == 3:  # (n, d, n_outputs) in some shap versions
+    if phi.ndim == 3:  # some shap versions add an output dimension
         phi = phi[:, :, 0]
     return phi.astype(np.float64)
 
 
 class TreeShapExplainer:
-    """``shap.TreeExplainer(iforest.model)`` with no background (path-dependent, exact for the trees)."""
+    """Explains an Isolation Forest with TreeSHAP."""
 
     name = "shap"
     method = "shap_tree"
@@ -32,15 +35,15 @@ class TreeShapExplainer:
         self.explainer = shap.TreeExplainer(detector.model)
 
     def attribute(self, X: np.ndarray, row_ids: np.ndarray | None = None) -> np.ndarray:
-        """``-shap_values(X)``: positive = shorter path = pushes the anomaly score up."""
+        """SHAP values with the sign flipped."""
         X = check_matrix(X)
         return check_attribution(-_shap_values_2d(self.explainer, X), X)
 
 
 def check_additivity(detector: Any, X: np.ndarray, tol: float = 1e-6) -> dict[str, Any]:
-    """Verify ``score_samples(X) == -2**(-(phi.sum(1) + expected_value) / c(max_samples_))`` on ``X``.
+    """Check that the SHAP values add up to the score of the model.
 
-    Mirrors shap's own IsolationForest test. Returns the max absolute difference and a pass flag.
+    Returns the largest error and whether it is small enough.
     """
     X = check_matrix(X)
     model = detector.model

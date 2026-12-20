@@ -4,7 +4,7 @@ detectors:
     max_samples: 256
     contamination: auto
     max_features: 1.0
-    # random_state is derived from the global seed (seeds.int_seed(seed, "iforest"))
+    # the random seed comes from the main seed in base.yaml
   ocsvm:
     kernel: rbf
     tol: 1.0e-4
@@ -12,23 +12,23 @@ detectors:
     grid:
       nu: [0.01, 0.05, 0.1, 0.2]
       gamma: [scale, 0.01, 0.05, 0.1, 0.5]
-    selection_metric: pr_auc    # on the validation set only
+    selection_metric: pr_auc    # on validation data only
   knn:
     k: 5
   autoencoder:
-    hidden: [8, 4]              # 18 -> 8 -> 4 -> 8 -> 18 (input width = number of configured features)
+    hidden: [8, 4]              # 18 -> 8 -> 4 -> 8 -> 18
     lr: 1.0e-3
     weight_decay: 1.0e-5
     batch_size: 64
     max_epochs: 200
     patience: 20
-    holdout_fraction: 0.1       # of the train nominals, for early stopping
+    holdout_fraction: 0.1       # part of the training data used to decide when to stop
     weights_file: ae.pt
 
 threshold:
-  rule: max_f1                  # chosen on the validation set; test labels never enter here
-  secondary_fpr: 0.05           # secondary operating point: threshold at 5% validation false-positive rate
+  rule: max_f1                  # chosen on validation data, never on test data
+  secondary_fpr: 0.05           # second threshold: 5% false alarms on validation data
 
 detection:
-  bootstrap_B: 2000             # CIs on PR-AUC / ROC-AUC over rows
+  bootstrap_B: 2000             # for the confidence intervals of PR-AUC and ROC-AUC
   chance_rule: "at chance if the validation PR-AUC CI contains the validation anomaly rate"

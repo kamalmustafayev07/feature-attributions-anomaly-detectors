@@ -1,15 +1,10 @@
-"""Interface contracts shared by both halves of the project (change only by agreement).
+"""How the arrays look that go from one module to the next.
 
-Array conventions
------------------
-* Feature matrix ``X``: ``np.ndarray`` of shape ``(n, d)``, ``float64``, already standardized by the
-  scaler fitted on the train nominals. ``d`` is 18 for the main run and 15 for ablation A. Column order
-  is ``feature_names`` as exposed by the loader (configs/data.yaml ``features.names`` minus ``features.exclude``).
-* Detector scores: shape ``(n,)``, HIGHER = MORE ANOMALOUS.
-* Attributions: shape ``(n, d)``, POSITIVE = pushes the anomaly score up.
-* Rankings: ``np.argsort(-attr, axis=1)`` (signed, descending); ``ranking_abs`` uses ``|attr|``.
-* Replacement: ``replace(x_row, feature_idx, rng) -> (m, d)`` with ``m = 1`` for R1 and ``m = n_draws`` for R2;
-  the caller averages the ``m`` scores.
+* X has one row per segment and one column per feature, already scaled.
+  There are 18 features in the main run, 15 in ablation A and 12 in ablation B.
+* Scores: higher means more anomalous.
+* Attributions: same shape as X. Positive means the feature raises the anomaly score.
+* Rankings: feature indices, from the highest attribution to the lowest.
 """
 
 from __future__ import annotations
@@ -18,13 +13,13 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-# Long-format faithfulness record (one CSV row per perturbation step). AUDC is computed from these rows.
+# columns of the faithfulness files: one row per step of a deletion or insertion curve
 FAITHFULNESS_COLUMNS: tuple[str, ...] = (
     "anomaly_id", "detector", "explainer", "repeat", "strategy", "direction", "k",
     "score_raw", "score_rank", "score_z",
 )
 
-# Stability record (one CSV row per noisy copy per explainer).
+# columns of the stability file: one row per noisy copy and explainer
 STABILITY_COLUMNS: tuple[str, ...] = (
     "anomaly_id", "detector", "explainer", "copy_id", "retained", "jaccard3", "jaccard5", "spearman", "rel_l2",
 )
@@ -35,7 +30,7 @@ DIRECTIONS: tuple[str, ...] = ("deletion", "insertion")
 
 @runtime_checkable
 class Detector(Protocol):
-    """Anomaly detector contract. ``fit`` must only ever receive nominal rows."""
+    """What every detector has to offer. We only ever train on nominal rows."""
 
     name: str
     threshold: float | None
@@ -51,7 +46,7 @@ class Detector(Protocol):
 
 @runtime_checkable
 class Explainer(Protocol):
-    """Explainer contract: ``attribute(X) -> (n, d)`` with positive = pushes the anomaly score up."""
+    """What every explainer has to offer: one attribution per row and feature."""
 
     name: str
 
@@ -59,10 +54,9 @@ class Explainer(Protocol):
 
 
 class TestLabels(np.ndarray):
-    """ndarray subclass that tags the TEST labels so no selection/threshold function can consume them.
+    """Test labels with a mark on them, so we cannot use them for tuning by mistake.
 
-    Scripts wrap ``y_test`` with :func:`mark_test_labels`; every threshold or hyper-parameter selection
-    function calls :func:`assert_not_test_labels` on the labels it receives. Slicing/views keep the tag.
+    Functions that choose thresholds or settings call assert_not_test_labels() and stop if they get these.
     """
 
     def __new__(cls, input_array: np.ndarray) -> "TestLabels":
@@ -75,12 +69,12 @@ class TestLabels(np.ndarray):
 
 
 def mark_test_labels(y_test: np.ndarray) -> TestLabels:
-    """Tag the test labels so that they can never be passed to a selection function."""
+    """Mark the test labels so that tuning functions refuse them."""
     return TestLabels(np.asarray(y_test))
 
 
 def assert_not_test_labels(y: np.ndarray, where: str) -> None:
-    """Raise if ``y`` carries the test-label tag (guards against test-set thresholding / tuning)."""
+    """Stop with an error if the labels come from the test set."""
     if isinstance(y, TestLabels) or getattr(y, "is_test_labels", False):
         raise AssertionError(
             f"Test labels were passed to '{where}'. Thresholds and hyper-parameters are chosen on the "
@@ -89,7 +83,7 @@ def assert_not_test_labels(y: np.ndarray, where: str) -> None:
 
 
 def check_matrix(X: np.ndarray, name: str = "X") -> np.ndarray:
-    """Return ``X`` as a 2-D float64 array, raising a clear error otherwise."""
+    """Return X as a 2-D float array, or raise an error if it has a wrong shape or missing values."""
     X = np.asarray(X, dtype=np.float64)
     if X.ndim != 2:
         raise ValueError(f"{name} must be 2-D (n, d); got shape {X.shape}")
@@ -99,7 +93,7 @@ def check_matrix(X: np.ndarray, name: str = "X") -> np.ndarray:
 
 
 def check_attribution(attr: np.ndarray, X: np.ndarray, name: str = "attribution") -> np.ndarray:
-    """Validate an attribution array against the explained matrix (shape ``(n, d)``, finite)."""
+    """Check that the attributions have the same shape as X and no missing values."""
     attr = np.asarray(attr, dtype=np.float64)
     if attr.shape != X.shape:
         raise ValueError(f"{name} shape {attr.shape} does not match X shape {X.shape}")

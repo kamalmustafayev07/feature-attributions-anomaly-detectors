@@ -4,7 +4,7 @@ title: "opssat-xai-faithfulness: Faithfulness and Stability of Feature Attributi
 version: 0.1.0
 date-released: "2026-11-06"
 license: MIT
-repository-code: "https://github.com/TODO/opssat-xai-faithfulness"  # TODO(verify): fill in the public repository URL before tagging v1.0
+repository-code: "https://github.com/kamalmustafayev07/feature-attributions-anomaly-detectors"
 authors:
   - family-names: Mustafayev
     given-names: Kamal
@@ -22,6 +22,9 @@ references:
     title: "OPSSAT-AD: anomaly detection dataset for satellite telemetry (version 2)"
     doi: 10.5281/zenodo.15108715
     url: "https://zenodo.org/records/15108715"
+    authors:
+      - family-names: Ruszczak
+        given-names: Bogdan
   - type: article
     title: "The OPS-SAT benchmark for detecting anomalies in satellite telemetry"
     doi: 10.1038/s41597-025-05035-3

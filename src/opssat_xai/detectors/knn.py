@@ -1,4 +1,4 @@
-"""kNN distance detector (optional fallback): score = mean Euclidean distance to the k nearest train nominals."""
+"""kNN detector, used in the extension. If a segment is far from all nominal ones, it looks anomalous."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from opssat_xai.detectors.base import fit_threshold, predict_from_scores, requir
 
 
 class KNNDetector:
-    """NearestNeighbors(k) on the train nominals; higher mean distance = more anomalous."""
+    """Scores a row by its distance to the closest nominal training rows."""
 
     name = "knn"
 
@@ -20,21 +20,21 @@ class KNNDetector:
         self.threshold: float | None = None
 
     def fit(self, X_nominal: np.ndarray) -> "KNNDetector":
-        """Index the nominal rows."""
+        """Store the nominal rows."""
         X = check_matrix(X_nominal, "X_nominal")
         self.model = NearestNeighbors(n_neighbors=self.k).fit(X)
         return self
 
     def score(self, X: np.ndarray) -> np.ndarray:
-        """Mean distance to the k nearest indexed (train-nominal) rows. Note: a train row scores its own distance 0."""
+        """Mean distance to the k nearest training rows. A training row counts itself, with distance 0."""
         require_fitted(self.model, self.name)
         dist, _ = self.model.kneighbors(check_matrix(X), n_neighbors=self.k)
         return np.asarray(dist.mean(axis=1), dtype=np.float64)
 
     def set_threshold_from_validation(self, X_val: np.ndarray, y_val: np.ndarray, rule: str = "max_f1") -> float:
-        """Choose and store the threshold on the validation set."""
+        """Choose the alarm threshold on the validation set."""
         return fit_threshold(self, X_val, y_val, rule)
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        """``score(X) >= threshold``."""
+        """True for rows that raise an alarm."""
         return predict_from_scores(self.score(X), self.threshold, self.name)

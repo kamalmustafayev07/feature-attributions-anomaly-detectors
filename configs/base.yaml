@@ -1,5 +1,5 @@
-# Global settings shared by every run. Other config files are merged on top via `include`.
-# Loading order: each file in `include` (in order), then this file's own keys override.
+# Main settings, shared by all runs.
+# The files under include are read first. Anything set in this file replaces their values.
 include:
   - data.yaml
   - detectors.yaml
@@ -7,9 +7,9 @@ include:
   - faithfulness.yaml
   - stability.yaml
 
-run_name: main          # results land in results/<run_name>/<stage>/
-seed: 20261105          # single global seed; every other seed is derived via numpy SeedSequence
-level: 2                # 1 = minimum defensible subset (see scripts/run_all.py), 2 = full essential methodology
+run_name: main          # results go to results/<run_name>/
+seed: 20261105          # the only seed we set, all others come from it
+level: 2                # 2 = full experiment, 1 = shorter version (see scripts/run_all.py)
 
 paths:
   data_raw: data/raw
@@ -17,25 +17,25 @@ paths:
   results: results
   figures: figures
 
-detectors_in_scope: [iforest, ocsvm]   # knn and autoencoder are the optional fallbacks (see detectors.yaml)
+detectors_in_scope: [iforest, ocsvm]   # knn and autoencoder are in extension.yaml
 
 
 threads:
-  torch: 1              # torch.set_num_threads during autoencoder fit
-  sklearn_n_jobs: 1     # IsolationForest n_jobs (deterministic for any value given random_state)
+  torch: 1              # threads for training the autoencoder
+  sklearn_n_jobs: 1     # threads for Isolation Forest, does not change the result
 
 stats:
   bootstrap_B: 2000
   alpha: 0.05
-  equivalence_margin: 0.05     # +/- margin for the "equivalent" / "better" verdict rules (rank scale, stability metrics)
-  equivalence_margin_z: 0.25   # same rule on z-normalized AUDC, in validation-nominal SDs
-  stability_bounds:            # Q2: "stable" if both CIs lie above these
+  equivalence_margin: 0.05     # differences smaller than this do not matter to us (rank scale and stability)
+  equivalence_margin_z: 0.25   # the same for the z scale
+  stability_bounds:            # Q2: stable if both confidence intervals are above these
     jaccard3: 0.5
     spearman: 0.7
-  verdict_rules: "frozen 2026-11-05 (execution plan, section 1.2 #10); z margin and Q2 bounds: docs/decisions.md #1, #4"
+  verdict_rules: "z margin and Q2 limits: see docs/decisions.md"
 
 robustness:
-  correlation_threshold: 0.8   # |Spearman rho| >= threshold groups two features
+  correlation_threshold: 0.8   # features with |Spearman| of at least 0.8 go in one group
   disagreement_jaccard_threshold: 0.34
   disagreement_top_k: 3
   n_example_figures: 6

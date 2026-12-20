@@ -1,8 +1,7 @@
-"""Replacement strategies in standardized space.
+"""Our two ways to replace a feature with a "normal" value.
 
-R1: x_j <- median_j of the standardized train nominals (deterministic, one row).
-R2: x_j <- a value drawn uniformly from the empirical train-nominal values of feature j, independently per feature,
-    ``n_draws`` rows whose scores the caller averages.
+R1 uses the median of the nominal training data.
+R2 draws random values from the nominal training data, separately for each feature.
 """
 
 from __future__ import annotations
@@ -16,20 +15,20 @@ from opssat_xai.contracts import check_matrix
 
 @dataclass
 class ReplacementStrategy:
-    """``replace(x, feature_idx, rng) -> (m, d)`` with ``m = 1`` (R1) or ``n_draws`` (R2)."""
+    """Replaces chosen features of a row with R1 or R2."""
 
     name: str
-    reference: np.ndarray | None = None   # R1: (d,) medians
-    pool: np.ndarray | None = None        # R2: (n_train_nominal, d) empirical values
+    reference: np.ndarray | None = None   # R1: median of each feature
+    pool: np.ndarray | None = None        # R2: nominal training rows to draw from
     n_draws: int = 1
 
     @property
     def m(self) -> int:
-        """Rows produced per call."""
+        """Number of rows made per call: 1 for R1, the number of draws for R2."""
         return 1 if self.name == "R1" else int(self.n_draws)
 
     def replace(self, x: np.ndarray, feature_idx: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """Return ``m`` copies of ``x`` with the features in ``feature_idx`` replaced."""
+        """Return copies of the row with the chosen features replaced."""
         x = np.asarray(x, dtype=np.float64).reshape(-1)
         idx = np.asarray(feature_idx, dtype=int).reshape(-1)
         if self.name == "R1":
@@ -49,12 +48,12 @@ class ReplacementStrategy:
         raise ValueError(f"Unknown replacement strategy '{self.name}'")
 
     def fully_replaced(self, x: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """All features replaced (deletion k = d, insertion k = 0)."""
+        """Replace all features."""
         return self.replace(x, np.arange(x.shape[-1]), rng)
 
 
 def make_strategy(name: str, X_train_nominal: np.ndarray, n_draws: int = 20) -> ReplacementStrategy:
-    """Build R1 (per-feature median) or R2 (empirical marginal sampler) from the standardized train nominals."""
+    """Create R1 or R2 from the scaled nominal training data."""
     X = check_matrix(X_train_nominal, "X_train_nominal")
     if name == "R1":
         return ReplacementStrategy(name="R1", reference=np.median(X, axis=0))

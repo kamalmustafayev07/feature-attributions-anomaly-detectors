@@ -41,7 +41,7 @@ def test_curves_for_anomaly_batches_rankings(linear_scorer):
     k0 = df[(df["k"] == 0) & (df["direction"] == "deletion")]["score_raw"]
     assert np.allclose(k0, score(x[None])[0])
     full = df[(df["k"] == 18) & (df["direction"] == "deletion") & (df["strategy"] == "R1")]["score_raw"]
-    assert np.allclose(full, full.iloc[0])  # fully replaced vector identical across rankings
+    assert np.allclose(full, full.iloc[0])  # with every feature replaced, the order no longer matters
 
 
 def test_audc_table_averages_repeats():

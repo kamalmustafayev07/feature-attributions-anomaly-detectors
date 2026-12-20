@@ -8,7 +8,7 @@ from opssat_xai.faithfulness.replacement import make_strategy
 @pytest.fixture
 def pool():
     rng = np.random.default_rng(0)
-    return rng.normal(size=(200, 18)) + rng.normal(size=18) * 0.3  # non-zero medians
+    return rng.normal(size=(200, 18)) + rng.normal(size=18) * 0.3  # medians should not be zero
 
 
 def test_r1_k0_and_kd(pool, linear_scorer):
@@ -40,7 +40,7 @@ def test_r2_deterministic_under_seed_and_from_pool(pool):
     b = r2.replace(x, idx, np.random.default_rng(42))
     c = r2.replace(x, idx, np.random.default_rng(43))
     assert a.shape == (20, 18) and np.array_equal(a, b) and not np.array_equal(a, c)
-    assert np.all(a[:, 2][:, None] == pool[:, 2][None, :]).sum() == 0  # elementwise check below instead
+    assert np.all(a[:, 2][:, None] == pool[:, 2][None, :]).sum() == 0  # checked value by value below
     assert all(v in set(pool[:, 2]) for v in a[:, 2]) and all(v in set(pool[:, 3]) for v in a[:, 3])
     assert np.all(a[:, [0, 1, 4]] == 100.0)
     assert r2.replace(x, np.array([], dtype=int), np.random.default_rng(0)).shape == (20, 18)

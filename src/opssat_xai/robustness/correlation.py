@@ -1,4 +1,4 @@
-"""Spearman correlation on train nominals and grouping at |rho| >= threshold (connected components)."""
+"""Groups features that say almost the same thing, so we can compare explanations by group."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from opssat_xai.contracts import check_matrix
 
 
 def spearman_matrix(X: np.ndarray, feature_names: list[str]) -> pd.DataFrame:
-    """Pairwise Spearman correlation matrix as a labelled DataFrame."""
+    """Spearman correlation between all pairs of features."""
     X = check_matrix(X)
     rho = spearmanr(X).statistic
     rho = np.atleast_2d(np.asarray(rho, dtype=np.float64))
@@ -18,10 +18,9 @@ def spearman_matrix(X: np.ndarray, feature_names: list[str]) -> pd.DataFrame:
 
 
 def correlated_groups(corr: pd.DataFrame, threshold: float = 0.8) -> list[list[str]]:
-    """Connected components of the graph with an edge where ``|rho| >= threshold`` (single linkage).
+    """Put features in one group if they are linked by strong correlations.
 
-    Singletons are included so every feature belongs to exactly one group. Groups are sorted by their first member
-    in the original feature order.
+    A feature with no strong correlation gets a group of its own.
     """
     names = list(corr.columns)
     parent = list(range(len(names)))
@@ -44,7 +43,7 @@ def correlated_groups(corr: pd.DataFrame, threshold: float = 0.8) -> list[list[s
 
 
 def group_attributions(attr: np.ndarray, groups: list[list[str]], feature_names: list[str]) -> np.ndarray:
-    """Sum attributions within each group -> ``(n, n_groups)``."""
+    """Add up the attributions inside each group."""
     attr = np.asarray(attr, dtype=np.float64)
     index = {n: i for i, n in enumerate(feature_names)}
     out = np.zeros((attr.shape[0], len(groups)))
@@ -54,7 +53,7 @@ def group_attributions(attr: np.ndarray, groups: list[list[str]], feature_names:
 
 
 def top1_agreement(attr_a: np.ndarray, attr_b: np.ndarray) -> float:
-    """Fraction of rows whose top-1 (signed) feature agrees between two attribution matrices."""
+    """How often two explainers put the same feature first."""
     a = np.argmax(np.asarray(attr_a), axis=1)
     b = np.argmax(np.asarray(attr_b), axis=1)
     return float(np.mean(a == b))

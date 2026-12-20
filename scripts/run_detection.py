@@ -1,8 +1,7 @@
-"""Stage 2: fit every detector in scope on the train nominals, choose thresholds on validation, evaluate on test.
+"""Step 2: we train the detectors, choose their alarm thresholds and test them.
 
-Writes under results/<run>/detection/: <det>.joblib | ae.pt, ocsvm_grid.csv, <det>_val.json, <det>_test_metrics.json,
-<det>_test_metrics_fpr05.json (secondary operating point),
-scores_<det>.npz (validation / test scores and predictions), summary.csv, runtime.json, manifest.json.
+We use the splits and the scaler from prepare_data.py. Thresholds and the One-Class SVM
+settings are chosen on the validation set. Next, run_attributions.py explains these models.
 
 Usage: uv run python scripts/run_detection.py --config configs/base.yaml [--detectors iforest ocsvm] [--force]
 """
@@ -31,7 +30,7 @@ log = get_logger("opssat_xai.run_detection")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Train and evaluate each detector, then save the models, scores and metrics."""
     parser = build_parser("Fit detectors on train nominals, threshold on validation, evaluate on test.")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")
     args = parser.parse_args(argv)
@@ -87,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         written.append(write_json(run_dir / f"{name}_test_metrics.json", test))
         test_scores = det.score(data.X_test)
         test_pred = det.predict(data.X_test)
-        # secondary operating point: validation 5%-FPR threshold applied to the same test scores
+        # also report the stricter threshold (5% false alarms on validation), using the same test scores
         fpr_tag = f"fpr{int(secondary_fpr * 100):02d}"
         test_fpr = {"detector": name, "threshold_rule": fpr_tag, "threshold": threshold_fpr,
                     **threshold_metrics(data.y_test, test_scores >= threshold_fpr)}

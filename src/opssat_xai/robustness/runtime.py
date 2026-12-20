@@ -1,4 +1,7 @@
-"""Wall-clock (time.perf_counter), Python-heap peak per block (tracemalloc; numpy yes, torch no) and process peak RSS, as JSON."""
+"""Measures the time and memory of each step.
+
+The Python peak does not include memory used by PyTorch.
+"""
 
 from __future__ import annotations
 
@@ -16,18 +19,18 @@ from opssat_xai.io import package_versions, write_json
 
 
 def peak_rss_bytes() -> int:
-    """Peak resident set size of this process (``peak_wset`` on Windows, current RSS elsewhere)."""
+    """Peak memory of the process on Windows. Other systems return the current memory instead."""
     info = psutil.Process(os.getpid()).memory_info()
     return int(getattr(info, "peak_wset", info.rss))
 
 
 def current_rss_bytes() -> int:
-    """Current resident set size."""
+    """Memory the process uses right now."""
     return int(psutil.Process(os.getpid()).memory_info().rss)
 
 
 def environment_info() -> dict[str, Any]:
-    """Hostname, CPU, core counts, platform, Python and package versions."""
+    """Describe the computer and the package versions."""
     return {
         "hostname": socket.gethostname(),
         "cpu": platform.processor() or platform.machine(),
@@ -40,7 +43,7 @@ def environment_info() -> dict[str, Any]:
 
 
 class Timer:
-    """``with Timer() as t: ...; t.seconds, t.peak_bytes`` (tracemalloc peak reset on entry)."""
+    """Measures the time and the peak Python memory of a block of code."""
 
     def __init__(self) -> None:
         self.start = 0.0
@@ -67,7 +70,7 @@ class Timer:
 def runtime_record(
     label: str, seconds: float, n_items: int | None = None, extra: dict[str, Any] | None = None, python_peak_bytes: int | None = None
 ) -> dict[str, Any]:
-    """One runtime entry (per-item time is derived when ``n_items`` is given)."""
+    """One row of the runtime table."""
     rec: dict[str, Any] = {"label": label, "seconds": float(seconds), "peak_rss_bytes": peak_rss_bytes()}
     if python_peak_bytes is not None:
         rec["python_peak_bytes"] = int(python_peak_bytes)
@@ -80,5 +83,5 @@ def runtime_record(
 
 
 def write_runtime_json(path: str | Path, records: list[dict[str, Any]], context: dict[str, Any] | None = None) -> Path:
-    """Write runtime records together with the environment description."""
+    """Save the measurements together with the computer details."""
     return write_json(path, {"environment": environment_info(), "context": context or {}, "records": records})

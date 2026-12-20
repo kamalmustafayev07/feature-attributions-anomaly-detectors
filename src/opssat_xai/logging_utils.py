@@ -1,4 +1,4 @@
-"""Minimal logging: one stream handler on the ``opssat_xai`` logger, optional per-run log file."""
+"""Simple logging, so we can follow a run in the terminal."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 def get_logger(name: str = "opssat_xai") -> logging.Logger:
-    """Return a configured logger (INFO to stderr, no duplicate handlers)."""
+    """Return a logger that prints to the terminal."""
     logger = logging.getLogger(name)
     root = logging.getLogger("opssat_xai")
     if not root.handlers:
@@ -21,7 +21,7 @@ def get_logger(name: str = "opssat_xai") -> logging.Logger:
 
 
 def add_file_handler(run_dir: str | Path, filename: str = "run.log") -> logging.Handler:
-    """Also write the ``opssat_xai`` log to ``run_dir/filename``."""
+    """Also save the log messages to a file."""
     path = Path(run_dir) / filename
     path.parent.mkdir(parents=True, exist_ok=True)
     handler = logging.FileHandler(path, encoding="utf-8")

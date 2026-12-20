@@ -1,4 +1,4 @@
-"""Threshold selection on the VALIDATION set only. Test labels are rejected by the tag in contracts.py."""
+"""We choose the alarm thresholds here, on validation data only. Test labels raise an error."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from opssat_xai.contracts import assert_not_test_labels
 
 
 def max_f1_threshold(scores: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """Threshold on ``score >= t`` that maximizes F1 on ``(scores, y)``; ties go to the lowest threshold.
+    """Find the threshold with the best F1 score. If there is a tie, we take the lowest one.
 
-    Returns ``(threshold, f1)``.
+    Returns the threshold and its F1 score.
     """
     assert_not_test_labels(y, "max_f1_threshold")
     scores = np.asarray(scores, dtype=np.float64)
@@ -19,15 +19,15 @@ def max_f1_threshold(scores: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     if y.sum() == 0 or y.sum() == len(y):
         raise ValueError("max_f1_threshold needs both classes in the validation labels")
     precision, recall, thresholds = precision_recall_curve(y, scores)
-    precision, recall = precision[:-1], recall[:-1]  # drop the artificial (1, 0) end point
+    precision, recall = precision[:-1], recall[:-1]  # the last point has no threshold
     with np.errstate(divide="ignore", invalid="ignore"):
         f1 = np.where(precision + recall > 0, 2 * precision * recall / (precision + recall), 0.0)
-    best = int(np.argmax(f1))  # thresholds are increasing; first max = lowest threshold = highest recall
+    best = int(np.argmax(f1))  # argmax takes the first best value, which is the lowest threshold
     return float(thresholds[best]), float(f1[best])
 
 
 def fpr_threshold(scores_nominal: np.ndarray, fpr: float) -> float:
-    """Threshold such that at most ``fpr`` of the given nominal scores satisfy ``score >= t``."""
+    """Find the threshold at which at most the given share of nominal rows raises an alarm."""
     scores_nominal = np.asarray(scores_nominal, dtype=np.float64)
     if not 0.0 < fpr < 1.0:
         raise ValueError("fpr must be in (0, 1)")
@@ -35,7 +35,7 @@ def fpr_threshold(scores_nominal: np.ndarray, fpr: float) -> float:
 
 
 def choose_threshold(scores: np.ndarray, y: np.ndarray, rule: str = "max_f1") -> float:
-    """Dispatch on ``rule``; only ``max_f1`` is a primary rule (``fpr`` points are computed separately)."""
+    """Choose our main threshold. The stricter one comes from fpr_threshold()."""
     assert_not_test_labels(y, f"choose_threshold({rule})")
     if rule == "max_f1":
         return max_f1_threshold(scores, y)[0]

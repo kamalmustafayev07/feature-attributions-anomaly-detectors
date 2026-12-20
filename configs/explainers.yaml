@@ -1,5 +1,5 @@
 explainers:
-  # Which SHAP flavour explains which detector.
+  # TreeSHAP only works for Isolation Forest, the others need KernelSHAP.
   shap_for_detector:
     iforest: shap_tree
     ocsvm: shap_kernel
@@ -9,12 +9,12 @@ explainers:
     additivity_check_rows: 50
     additivity_tol: 1.0e-6
   shap_kernel:
-    background_size: 100         # shap.kmeans centroids of the standardized train nominals
+    background_size: 100         # k-means centres of the nominal training data
     nsamples: 2048
-    l1_reg: num_features         # expands to 'num_features(<d>)' so no feature is dropped by the lasso step
-    checkpoint_every: 10         # rows between .npz checkpoints
+    l1_reg: num_features         # keep all features, none is dropped
+    checkpoint_every: 10         # save the progress every 10 rows
   rnd:
     n_repeats: 20
   explain_rows:
-    test_anomalies: true         # all 113 test anomalies (true positives are a subset)
-    test_false_positives: true   # test nominals above the threshold
+    test_anomalies: true         # all 113 test anomalies
+    test_false_positives: true   # false alarms

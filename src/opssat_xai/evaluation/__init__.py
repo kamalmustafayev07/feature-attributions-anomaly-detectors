@@ -1,1 +1,1 @@
-"""Score normalization against the validation-nominal reference."""
+"""Puts the scores of different detectors on a common scale."""

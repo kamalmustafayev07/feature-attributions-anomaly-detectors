@@ -1,7 +1,6 @@
-"""All randomness derives from the single config seed through numpy SeedSequence.
+"""All random numbers come from the one seed in the config.
 
-``int_seed(root, *keys)`` is deterministic in ``(root, keys)``: keys are strings or ints and are hashed
-into a spawn key, so e.g. ``int_seed(seed, "rnd", row_id, repeat)`` gives a stable per-(row, repeat) seed.
+Each part of the project gets its own seed from it, so we get the same results every time.
 """
 
 from __future__ import annotations
@@ -18,21 +17,21 @@ def _key_to_int(key: int | str) -> int:
 
 
 def seed_sequence(root_seed: int, *keys: int | str) -> np.random.SeedSequence:
-    """Return a SeedSequence for ``(root_seed, keys...)``."""
+    """Combine the main seed with some names or numbers."""
     return np.random.SeedSequence(int(root_seed), spawn_key=tuple(_key_to_int(k) for k in keys))
 
 
 def rng(root_seed: int, *keys: int | str) -> np.random.Generator:
-    """Return a numpy Generator deterministically derived from the root seed and keys."""
+    """Random number generator for one part of the project."""
     return np.random.default_rng(seed_sequence(root_seed, *keys))
 
 
 def int_seed(root_seed: int, *keys: int | str) -> int:
-    """Return a 32-bit integer seed (for sklearn ``random_state``, ``np.random.seed``, ``torch.manual_seed``)."""
+    """The same as a plain number, for libraries that need one."""
     return int(seed_sequence(root_seed, *keys).generate_state(1, dtype=np.uint32)[0])
 
 
 def spawn_seeds(root_seed: int, n: int, *keys: int | str) -> list[int]:
-    """Return ``n`` child integer seeds, e.g. one per anomaly."""
+    """Several different seeds at once."""
     children = seed_sequence(root_seed, *keys).spawn(n)
     return [int(c.generate_state(1, dtype=np.uint32)[0]) for c in children]

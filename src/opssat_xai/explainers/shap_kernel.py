@@ -1,4 +1,7 @@
-"""KernelSHAP on ``det.score`` (so positive = pushes the anomaly score up) with a k-means background."""
+"""KernelSHAP, used for every detector except Isolation Forest.
+
+It works with any model but is slow, because it calls the detector many times per row.
+"""
 
 from __future__ import annotations
 
@@ -13,13 +16,13 @@ from opssat_xai.seeds import int_seed
 
 
 def make_background(X_train_nominal: np.ndarray, size: int = 100) -> Any:
-    """``shap.kmeans`` summary of the standardized train nominals (weighted centroids)."""
+    """Sum up the nominal training data in a few centres. SHAP uses them as "normal" values."""
     X = check_matrix(X_train_nominal)
     return shap.kmeans(X, int(min(size, X.shape[0])))
 
 
 class KernelShapExplainer:
-    """``shap.KernelExplainer(score_fn, background)``; one call per row, numpy seeded per row."""
+    """Explains the anomaly score of a detector with KernelSHAP."""
 
     name = "shap"
     method = "shap_kernel"
@@ -42,7 +45,7 @@ class KernelShapExplainer:
         self.explainer = shap.KernelExplainer(score_fn, background)
 
     def attribute(self, X: np.ndarray, row_ids: np.ndarray | None = None) -> np.ndarray:
-        """Explain each row with ``np.random.seed(int_seed(seed, 'kernel', row_id))`` set just before the call."""
+        """Explain the rows one by one. Each row has its own fixed seed, so we get the same result every time."""
         X = check_matrix(X)
         n, d = X.shape
         ids = np.arange(n) if row_ids is None else np.asarray(row_ids)
@@ -54,5 +57,5 @@ class KernelShapExplainer:
         return check_attribution(out, X)
 
     def expected_value(self) -> float:
-        """Mean score over the background (the SHAP reference)."""
+        """Average score of the background data."""
         return float(np.asarray(self.explainer.expected_value).reshape(-1)[0])

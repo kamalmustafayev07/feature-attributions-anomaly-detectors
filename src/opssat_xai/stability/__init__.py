@@ -1,1 +1,1 @@
-"""Stability of attributions under Gaussian input noise."""
+"""Tests how much explanations change when the input gets a little noise."""

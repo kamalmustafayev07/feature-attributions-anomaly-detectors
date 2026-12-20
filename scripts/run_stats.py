@@ -1,7 +1,7 @@
-"""Stage 6: bootstrap CIs, paired comparisons (SHAP vs DEV, SHAP vs RND), Holm correction and verdicts.
+"""Step 6: we compare SHAP with DEV and RND and answer Q1 to Q3.
 
-Writes under results/<run>/stats/: faithfulness_summary.csv, stability_summary.csv, final_faithfulness.csv,
-final_stability.csv, verdicts.json, manifest.json.
+We take the results of run_faithfulness.py and run_stability.py, run the statistics and turn
+them into verdicts. make_tables.py then makes the tables.
 
 Usage: uv run python scripts/run_stats.py --config configs/base.yaml [--detectors ...] [--force]
 """
@@ -28,7 +28,7 @@ STAB_METRICS = ("jaccard3", "jaccard5", "spearman", "rel_l2")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Run the comparisons and save the summary tables and verdicts."""
     parser = build_parser("Statistics: CIs, paired tests, effect sizes, Holm, verdicts.")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")
     args = parser.parse_args(argv)
@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     audc = pd.concat(audc_frames, ignore_index=True) if audc_frames else pd.DataFrame()
     stab = pd.concat(stab_frames, ignore_index=True) if stab_frames else pd.DataFrame()
 
-    # Faithfulness summaries (mean + CI) on true positives (primary) and all anomalies (secondary)
+    # faithfulness averages: first the detected anomalies (main result), then all anomalies
     rows: list[dict[str, Any]] = []
     final_f = pd.DataFrame()
     if len(audc):

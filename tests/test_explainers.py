@@ -31,14 +31,14 @@ def test_kernelshap_irrelevant_feature_and_local_accuracy():
         name = "toy"
 
         def score(self, X):
-            return 3.0 * np.asarray(X)[:, 0]  # feature 1 is irrelevant
+            return 3.0 * np.asarray(X)[:, 0]  # feature 1 has no effect
 
     expl = KernelShapExplainer(score_function(Toy()), make_background(X_bg, 10), n_features=2, nsamples=200, seed=0)
     x = np.array([[2.0, 5.0]])
     attr = expl.attribute(x, np.array([0]))
     assert abs(attr[0, 1]) < 1e-6
     assert np.isclose(attr.sum() + expl.expected_value(), Toy().score(x)[0], atol=1e-3)
-    assert np.array_equal(attr, expl.attribute(x, np.array([0])))  # seeded per row
+    assert np.array_equal(attr, expl.attribute(x, np.array([0])))  # same seed, same result
 
 
 def test_kernelshap_on_autoencoder(standardized_arrays):
@@ -86,17 +86,17 @@ def test_checkpoint_resume(tmp_path):
     with np.load(path) as ck:
         assert ck["done"].all()
     out2 = explain_with_checkpoint(Counting(), X, ids, path, every=2)
-    assert np.array_equal(out2, out) and len(calls) == 5  # nothing recomputed
-    # partial checkpoint -> only the missing rows are computed
+    assert np.array_equal(out2, out) and len(calls) == 5  # nothing is computed again
+    # only the missing rows are computed
     np.savez(path, row_ids=ids, X=X, attr=np.where(np.arange(5)[:, None] < 3, np.abs(X), np.nan), done=np.arange(5) < 3,
              fingerprint=np.asarray(""))
     out3 = explain_with_checkpoint(Counting(), X, ids, path, every=2)
     assert np.array_equal(out3, out) and calls[5:] == [3, 4]
-    # different fingerprint -> recomputed
+    # other model or settings: compute again
     del calls[:]
     out4 = explain_with_checkpoint(Counting(), X, ids, path, every=2, fingerprint="other-model")
     assert np.array_equal(out4, out) and calls == [0, 1, 2, 3, 4]
-    # legacy checkpoint without X / fingerprint -> recomputed
+    # old checkpoint without X or fingerprint: compute again
     np.savez(path, row_ids=ids, attr=np.abs(X), done=np.ones(5, dtype=bool))
     del calls[:]
     explain_with_checkpoint(Counting(), X, ids, path, every=2)

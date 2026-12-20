@@ -1,4 +1,4 @@
-"""Validation score distributions per detector: nominal vs anomaly histograms, both thresholds, rank saturation."""
+"""Plots how well the validation scores separate nominal segments from anomalies."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ ANOMALY_COLOR = "#eb6834"
 
 
 def plot_score_distributions(panels: list[dict[str, Any]], out_path: str | Path, bins: int = 40) -> Path:
-    """One panel per entry of ``panels`` (keys: detector, val_nominal_scores, val_anomaly_scores, threshold, threshold_fpr)."""
+    """One histogram per detector, with both alarm thresholds."""
     n = max(1, len(panels))
     fig, axes = plt.subplots(1, n, figsize=(4.0 * n, 3.4), squeeze=False)
     for ax, p in zip(axes[0], panels):

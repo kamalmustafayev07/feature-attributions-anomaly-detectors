@@ -1,4 +1,4 @@
-"""Export the result CSVs of a run as Markdown and LaTeX tables (results/<run>/tables/) so no number is typed by hand.
+"""Last step: turns the results into Markdown and LaTeX tables, so we never type a number by hand.
 
 Usage: uv run python scripts/make_tables.py --config configs/base.yaml [--digits 3]
 """
@@ -25,7 +25,7 @@ TABLES = {
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Read the result files and write the tables."""
     parser = build_parser("Export result tables as Markdown and LaTeX.")
     parser.add_argument("--digits", type=int, default=3)
     args = parser.parse_args(argv)

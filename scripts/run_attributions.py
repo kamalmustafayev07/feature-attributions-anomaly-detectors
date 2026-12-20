@@ -1,7 +1,8 @@
-"""Stage 3: SHAP, DEV and RND attributions on the clean explained rows (all test anomalies + test false positives).
+"""Step 3: we explain the test anomalies and the false alarms with SHAP, DEV and RND.
 
-Writes under results/<run>/<det>/: attributions_clean.npz, additivity_check.json (TreeSHAP),
-checkpoints/ (KernelSHAP resume), runtime_attributions.json, manifest.json.
+We load the models trained in run_detection.py. The rankings we save here are tested next, in
+run_faithfulness.py and run_stability.py. KernelSHAP is slow, so we save the progress along
+the way. If a run stops, --resume continues it.
 
 Usage: uv run python scripts/run_attributions.py --config configs/base.yaml [--detectors ...] [--max-rows N] [--resume]
 """
@@ -30,7 +31,7 @@ log = get_logger("opssat_xai.run_attributions")
 
 
 def explained_rows(y_test: np.ndarray, pred: np.ndarray, cfg: dict[str, Any]) -> np.ndarray:
-    """Positions (within the test set) of the rows to explain: anomalies and/or false positives."""
+    """Pick the test rows to explain: the anomalies, the false alarms or both."""
     e = cfg["explainers"]["explain_rows"]
     y = np.asarray(y_test).astype(int)
     pred = np.asarray(pred).astype(bool)
@@ -43,7 +44,7 @@ def explained_rows(y_test: np.ndarray, pred: np.ndarray, cfg: dict[str, Any]) ->
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Explain the chosen rows with each explainer and save the attributions."""
     parser = build_parser("Compute SHAP / DEV / RND attributions on clean explained rows.")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")
     parser.add_argument("--max-rows", type=int, default=None, help="explain only the first N rows (pilot runs)")

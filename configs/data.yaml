@@ -1,26 +1,26 @@
-# OPSSAT-AD, Zenodo record v2: https://zenodo.org/records/15108715 (concept DOI 10.5281/zenodo.12588358)
+# OPSSAT-AD, version 2: https://zenodo.org/records/15108715
 data:
   dataset_file: data/raw/dataset.csv
   segments_file: data/raw/segments.csv
   dataset_md5: 5246fdc5e4630a4cecbf7fb6bc8b795e
   segments_md5: 72f109630abb933a386106897a631188
   n_rows: 2123
-  # Non-feature column names. The loader selects feature columns by the explicit list below,
-  # never by "everything numeric". Header: segment,anomaly,train,channel,sampling,<18 features>.
+  # The columns that are not features. The features are listed by name below, so no other column
+  # can be used by mistake.
   columns:
     segment_id: segment
     channel: channel
     label: anomaly
     train: train
-  label_positive: 1       # value of the label column that marks an anomaly
-  expected_counts:        # Table 1 of Ruszczak et al. 2025 and the released file (1,594 train rows)
+  label_positive: 1       # 1 = anomaly
+  expected_counts:        # from Table 1 of Ruszczak et al. 2025 and the dataset file
     train_nominal: 1273
     train_anomaly: 321
     test_nominal: 416
     test_anomaly: 113
 
 features:
-  # Names as in the benchmark paper (Fig. 2) and the CSV header.
+  # Same names as in the benchmark paper and in dataset.csv.
   names:
     - mean
     - var
@@ -40,10 +40,10 @@ features:
     - diff2_peaks
     - diff_var
     - diff2_var
-  exclude: []             # feature names dropped before scaling (ablation A sets this)
-  ablation_A_features: [len, duration, gaps_squared]   # the length/duration set used by the robustness analyses
+  exclude: []             # features to leave out, used by the ablations
+  ablation_A_features: [len, duration, gaps_squared]   # the length and duration features
 
 splits:
-  validation_fraction: 0.2   # fraction of TRAINING NOMINALS held out, stratified by channel
+  validation_fraction: 0.2   # 20% of the nominal training segments, taken from every channel
   stratify_by: channel
   splits_file: data/processed/splits.json

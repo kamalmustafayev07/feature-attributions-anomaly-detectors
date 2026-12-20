@@ -1,4 +1,4 @@
-"""Area under the (normalized) deletion / insertion curve: trapezoidal mean over k/K."""
+"""Area under a deletion or insertion curve (AUDC). The curves come from curves.py."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ GROUP_KEYS = ["anomaly_id", "detector", "explainer", "strategy", "direction"]
 
 
 def audc(values: np.ndarray) -> float:
-    """``(1/K) * sum_{k=0}^{K-1} (v_k + v_{k+1}) / 2`` for a curve sampled at k = 0..K."""
+    """Area under one curve, with the x-axis scaled from 0 to 1."""
     v = np.asarray(values, dtype=np.float64).reshape(-1)
     if v.shape[0] < 2:
         raise ValueError("a curve needs at least two points (k = 0 and k = K)")
@@ -18,7 +18,7 @@ def audc(values: np.ndarray) -> float:
 
 
 def audc_table(long_df: pd.DataFrame, score_cols: tuple[str, ...] = ("score_rank", "score_z", "score_raw")) -> pd.DataFrame:
-    """Per-anomaly AUDC from long-format records; curves are averaged over ``repeat`` before the area is taken."""
+    """Area for every anomaly and explainer. We average the random rankings before taking the area."""
     required = set(GROUP_KEYS) | {"repeat", "k"} | set(score_cols)
     missing = required - set(long_df.columns)
     if missing:

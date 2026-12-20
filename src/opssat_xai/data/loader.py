@@ -1,6 +1,7 @@
-"""Load and validate OPSSAT-AD ``dataset.csv`` (Zenodo v2) against configs/data.yaml.
+"""Loads dataset.csv and checks that it is the version we expect.
 
-Run ``uv run python -m opssat_xai.data.loader --verify`` to print the MD5 check and the Table 1 counts.
+Splitting and scaling come after this.
+To check the file by hand: uv run python -m opssat_xai.data.loader --verify
 """
 
 from __future__ import annotations
@@ -19,23 +20,23 @@ from opssat_xai.io import resolve
 
 
 class DatasetValidationError(ValueError):
-    """Raised when the dataset file does not match the pinned hash, shape, columns or class counts."""
+    """Raised when the dataset is not the one described in configs/data.yaml."""
 
 
 @dataclass(frozen=True)
 class DatasetArrays:
-    """Raw (unscaled) arrays extracted from dataset.csv in file row order."""
+    """The dataset as arrays, not yet scaled, in the same row order as the file."""
 
-    X: np.ndarray            # (n, d) float64, columns = feature_names
-    y: np.ndarray            # (n,) int, 1 = anomaly
-    train: np.ndarray        # (n,) bool, official split
-    channel: np.ndarray      # (n,) object
-    segment_id: np.ndarray   # (n,) object (row position if no id column is configured)
+    X: np.ndarray            # features, one column per name in feature_names
+    y: np.ndarray            # 1 = anomaly, 0 = nominal
+    train: np.ndarray        # True for the official training rows
+    channel: np.ndarray      # telemetry channel
+    segment_id: np.ndarray   # segment id, or the row number if there is no id column
     feature_names: list[str]
 
 
 def md5sum(path: str | Path, chunk_size: int = 1 << 20) -> str:
-    """MD5 hex digest of a file."""
+    """Return the MD5 checksum of a file."""
     h = hashlib.md5()
     with resolve(path).open("rb") as f:
         for chunk in iter(lambda: f.read(chunk_size), b""):
@@ -44,7 +45,7 @@ def md5sum(path: str | Path, chunk_size: int = 1 << 20) -> str:
 
 
 def coerce_bool(series: pd.Series, name: str) -> np.ndarray:
-    """Coerce a bool / 0-1 / 'True'-'False' column to a boolean array, raising on anything else."""
+    """Turn a true/false or 0/1 column into booleans. Any other value raises an error."""
     if series.dtype == bool:
         return series.to_numpy()
     values = series.astype(str).str.strip().str.lower()
@@ -56,7 +57,7 @@ def coerce_bool(series: pd.Series, name: str) -> np.ndarray:
 
 
 def validate_dataset(df: pd.DataFrame, cfg: dict[str, Any], md5: str | None = None) -> dict[str, int]:
-    """Check hash, row count, configured columns and Table 1 class counts; return the observed counts."""
+    """Check the checksum, the number of rows, the columns and the class counts. Returns the counts."""
     data_cfg = cfg["data"]
     cols = data_cfg["columns"]
     expected_md5 = data_cfg.get("dataset_md5")
@@ -86,7 +87,7 @@ def validate_dataset(df: pd.DataFrame, cfg: dict[str, Any], md5: str | None = No
 
 
 def load_dataset(cfg: dict[str, Any], path: str | Path | None = None, verify_md5: bool = True) -> pd.DataFrame:
-    """Read dataset.csv and validate it (MD5, row count, columns, class counts). Raises on any mismatch."""
+    """Read dataset.csv and check it. Raises an error if anything does not match."""
     p = resolve(path or cfg["data"]["dataset_file"])
     if not p.exists():
         raise FileNotFoundError(
@@ -99,7 +100,7 @@ def load_dataset(cfg: dict[str, Any], path: str | Path | None = None, verify_md5
 
 
 def dataset_arrays(df: pd.DataFrame, cfg: dict[str, Any], feature_names: list[str] | None = None) -> DatasetArrays:
-    """Extract the feature matrix (explicit column list, never 'everything numeric') and metadata arrays."""
+    """Pick out the features, labels, split, channels and segment ids."""
     cols = cfg["data"]["columns"]
     names = feature_names or active_feature_names(cfg)
     X = df[names].to_numpy(dtype=np.float64)

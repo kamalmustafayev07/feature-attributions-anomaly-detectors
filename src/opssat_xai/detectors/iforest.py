@@ -1,4 +1,4 @@
-"""Isolation Forest detector: score = -score_samples (higher = more anomalous)."""
+"""Isolation Forest, one of our two main detectors. We explain it with TreeSHAP in shap_tree.py."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from opssat_xai.detectors.base import fit_threshold, predict_from_scores, requir
 
 
 class IsolationForestDetector:
-    """sklearn IsolationForest behind the common detector contract."""
+    """Isolation Forest from scikit-learn, with scores turned so that higher = more anomalous."""
 
     name = "iforest"
 
@@ -31,20 +31,20 @@ class IsolationForestDetector:
         self.threshold: float | None = None
 
     def fit(self, X_nominal: np.ndarray) -> "IsolationForestDetector":
-        """Fit on nominal rows only."""
+        """Train on nominal rows."""
         X = check_matrix(X_nominal, "X_nominal")
         self.model = IsolationForest(**self.params).fit(X)
         return self
 
     def score(self, X: np.ndarray) -> np.ndarray:
-        """``-score_samples(X)``: higher = more anomalous."""
+        """Anomaly score of each row. We flip the sign, because scikit-learn gives anomalies low values."""
         require_fitted(self.model, self.name)
         return -np.asarray(self.model.score_samples(check_matrix(X)), dtype=np.float64)
 
     def set_threshold_from_validation(self, X_val: np.ndarray, y_val: np.ndarray, rule: str = "max_f1") -> float:
-        """Choose and store the threshold on the validation set."""
+        """Choose the alarm threshold on the validation set."""
         return fit_threshold(self, X_val, y_val, rule)
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        """``score(X) >= threshold``."""
+        """True for rows that raise an alarm."""
         return predict_from_scores(self.score(X), self.threshold, self.name)

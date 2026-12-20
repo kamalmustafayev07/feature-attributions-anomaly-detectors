@@ -1,1 +1,1 @@
-"""Data loading, splitting and preprocessing."""
+"""Loading, splitting and scaling the dataset."""

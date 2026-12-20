@@ -1,5 +1,5 @@
-# CPU-only reference environment. Data is mounted at run time (never baked in),
-# so the image builds without any access to Zenodo.
+# Runs the project on the CPU. The dataset is not inside the image, it is mounted when the
+# container starts (see README).
 FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.21 /uv /uvx /bin/
@@ -12,7 +12,7 @@ ENV UV_LINK_MODE=copy \
 
 WORKDIR /app
 
-# Install locked third-party dependencies first (cached layer), project last.
+# Packages first, so a change in our code does not install everything again.
 COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --frozen --no-install-project
 

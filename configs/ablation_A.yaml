@@ -1,5 +1,5 @@
-# Ablation A: remove the length/duration features, refit scaler, detectors and thresholds on the same
-# split indices, rerun the whole pipeline with 15 stability copies.
+# Ablation A: the main run without the length and duration features. The split stays the same, but the
+# scaler, detectors and thresholds are fitted again. We use 15 noisy copies here instead of 30.
 include:
   - base.yaml
 

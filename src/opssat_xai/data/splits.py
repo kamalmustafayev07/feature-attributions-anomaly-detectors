@@ -1,7 +1,8 @@
-"""Validation hold-out: 20% of the TRAINING NOMINALS (stratified by channel) + ALL training anomalies.
+"""Split the data into training, validation and test sets.
 
-The remaining training nominals are the only rows ever passed to a detector's ``fit``. The test split is
-``train == False`` and is never resampled. Indices are positions into the dataset.csv row order.
+We hold out 20% of the nominal training segments from each channel and add all training
+anomalies to form the validation set. Detectors are trained on the remaining nominal
+segments. The official test set is never changed.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from opssat_xai.seeds import rng
 
 @dataclass
 class Splits:
-    """Row positions (into dataset.csv) of each role."""
+    """Row numbers of each split."""
 
     train_nominal: np.ndarray
     val_nominal: np.ndarray
@@ -31,12 +32,12 @@ class Splits:
 
     @property
     def val(self) -> np.ndarray:
-        """Validation rows: held-out nominals followed by all training anomalies."""
+        """All validation rows: first the nominal ones, then the anomalies."""
         return np.concatenate([self.val_nominal, self.val_anomaly])
 
 
 def stratified_holdout(idx: np.ndarray, strata: np.ndarray, fraction: float, generator: np.random.Generator) -> np.ndarray:
-    """Return a subset of ``idx`` holding out ``fraction`` of the rows within each stratum (rounded, min 0)."""
+    """Pick the same share of rows at random from each group."""
     held: list[np.ndarray] = []
     for s in sorted(set(strata.tolist()), key=str):
         members = idx[strata == s]
@@ -49,7 +50,7 @@ def stratified_holdout(idx: np.ndarray, strata: np.ndarray, fraction: float, gen
 
 
 def make_splits(y: np.ndarray, train: np.ndarray, channel: np.ndarray, cfg: dict[str, Any], seed: int) -> Splits:
-    """Build the train-nominal / validation / test splits from the official ``train`` column."""
+    """Build all splits from the official train column."""
     y = np.asarray(y).astype(int)
     train = np.asarray(train).astype(bool)
     channel = np.asarray(channel)
@@ -84,7 +85,7 @@ def make_splits(y: np.ndarray, train: np.ndarray, channel: np.ndarray, cfg: dict
 
 
 def validate_splits(splits: Splits, y: np.ndarray, train: np.ndarray) -> None:
-    """Assert no overlap, nominal-only train set, all training anomalies in validation, test untouched."""
+    """Check that the splits do not overlap and that each one holds the right rows."""
     parts = [splits.train_nominal, splits.val_nominal, splits.val_anomaly, splits.test]
     union = np.concatenate(parts)
     if len(np.unique(union)) != len(union):
@@ -103,7 +104,7 @@ def validate_splits(splits: Splits, y: np.ndarray, train: np.ndarray) -> None:
 
 
 def save_splits(splits: Splits, path: str | Path) -> Path:
-    """Write the splits to JSON (lists of row positions plus seed and counts)."""
+    """Save the splits as JSON."""
     payload = asdict(splits)
     for k in ("train_nominal", "val_nominal", "val_anomaly", "test"):
         payload[k] = [int(i) for i in payload[k]]
@@ -111,7 +112,7 @@ def save_splits(splits: Splits, path: str | Path) -> Path:
 
 
 def load_splits(path: str | Path) -> Splits:
-    """Read splits written by :func:`save_splits`."""
+    """Load saved splits."""
     payload = read_json(path)
     return Splits(
         train_nominal=np.asarray(payload["train_nominal"], dtype=int),
@@ -126,7 +127,7 @@ def load_splits(path: str | Path) -> Splits:
 
 
 def splits_equal(a: Splits, b: Splits) -> bool:
-    """True if two Splits hold identical index arrays."""
+    """Check whether two splits are the same."""
     return all(
         np.array_equal(getattr(a, k), getattr(b, k)) for k in ("train_nominal", "val_nominal", "val_anomaly", "test")
     )

@@ -1,4 +1,4 @@
-"""One-Class SVM detector (RBF): score = -decision_function; nu/gamma chosen on the validation set by PR-AUC."""
+"""One-Class SVM, one of our two main detectors. We explain it with KernelSHAP in shap_kernel.py."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from opssat_xai.detectors.base import fit_threshold, predict_from_scores, requir
 
 
 class OneClassSVMDetector:
-    """sklearn OneClassSVM behind the common detector contract."""
+    """One-Class SVM from scikit-learn, with scores turned so that higher = more anomalous."""
 
     name = "ocsvm"
 
@@ -31,22 +31,22 @@ class OneClassSVMDetector:
         self.threshold: float | None = None
 
     def fit(self, X_nominal: np.ndarray) -> "OneClassSVMDetector":
-        """Fit on nominal rows only."""
+        """Train on nominal rows."""
         X = check_matrix(X_nominal, "X_nominal")
         self.model = OneClassSVM(**self.params).fit(X)
         return self
 
     def score(self, X: np.ndarray) -> np.ndarray:
-        """``-decision_function(X)``: higher = more anomalous."""
+        """Anomaly score of each row. We flip the sign, because scikit-learn gives anomalies low values."""
         require_fitted(self.model, self.name)
         return -np.asarray(self.model.decision_function(check_matrix(X)), dtype=np.float64)
 
     def set_threshold_from_validation(self, X_val: np.ndarray, y_val: np.ndarray, rule: str = "max_f1") -> float:
-        """Choose and store the threshold on the validation set."""
+        """Choose the alarm threshold on the validation set."""
         return fit_threshold(self, X_val, y_val, rule)
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        """``score(X) >= threshold``."""
+        """True for rows that raise an alarm."""
         return predict_from_scores(self.score(X), self.threshold, self.name)
 
 
@@ -59,9 +59,9 @@ def select_hyperparameters(
     tol: float = 1e-4,
     cache_size: float = 500,
 ) -> tuple[dict[str, Any], pd.DataFrame]:
-    """Grid search nu x gamma by validation PR-AUC (average precision). Returns ``(best_params, grid_table)``.
+    """We try every combination of nu and gamma and keep the one with the best validation PR-AUC.
 
-    Ties keep the first grid entry (grid order is nu-major, gamma-minor as configured).
+    If two are equally good, the first one wins. Returns the best settings and the full table.
     """
     assert_not_test_labels(y_val, "ocsvm.select_hyperparameters")
     y_val = np.asarray(y_val).astype(int)

@@ -1,7 +1,8 @@
-"""Stage 5: stability of attributions under x + N(0, sigma^2 I) for every explained true positive.
+"""Step 5: we test if the explanations stay the same when the input changes a little.
 
-Writes under results/<run>/<det>/: stability.csv (one row per copy per explainer), stability_summary.csv,
-checkpoints/shap_stability.npz (KernelSHAP resume), runtime_stability.json; figures/<run>/stability_<det>.png.
+We copy each detected anomaly, add a little noise and explain the copies again. Then we compare
+them with the original explanation from run_attributions.py. This is our slowest step. If a run
+stops, --resume continues it. run_stats.py summarises the results.
 
 Usage: uv run python scripts/run_stability.py --config configs/base.yaml [--detectors ...] [--resume] [--force]
 """
@@ -32,11 +33,11 @@ from opssat_xai.stability.perturb import perturb_copies, retained_mask
 
 log = get_logger("opssat_xai.run_stability")
 
-COPY_ID_STRIDE = 10_000  # unique row id per copy: anomaly_id * stride + copy_id (seeds and checkpoints)
+COPY_ID_STRIDE = 10_000  # gives every copy its own id: anomaly_id * stride + copy_id
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Make the noisy copies, explain them and save the stability measures for each detector."""
     parser = build_parser("Attribution stability under Gaussian input noise.")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")
     args = parser.parse_args(argv)
@@ -66,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         X = data.X_test[A["test_positions"][tps]]
         log.info("%s: %d true positives x %d copies, sigma=%.3f", name, len(tps), n_copies, sigma)
 
-        # 1) all copies for all anomalies (small: TPs x n_copies x d), retained flags
+        # 1) make all noisy copies and mark the ones that still raise an alarm
         copies, meta = [], []
         for j, i in enumerate(tps):
             anomaly_id = int(A["row_ids"][i])
@@ -81,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         ids_keep = (meta_df["anomaly_id"].to_numpy() * COPY_ID_STRIDE + meta_df["copy_id"].to_numpy())[keep]
         log.info("%s: retained %d / %d copies", name, int(keep.sum()), len(meta_df))
 
-        # 2) explain the retained copies only
+        # 2) explain only the copies we keep
         method = shap_method_for(name, cfg)
         explainer = build_shap_explainer(det, cfg, data.X_train_nominal, method)
         with Timer() as t_shap:
@@ -94,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
         dev_c = DevExplainer().attribute(X_keep, ids_keep) if len(X_keep) else np.empty((0, data.d))
         rnd_c = RndExplainer(int(cfg["seed"]), repeat=0).attribute(X_keep, ids_keep) if len(X_keep) else np.empty((0, data.d))
 
-        # 3) metrics against the clean attribution
+        # 3) compare each copy with the original explanation
         rows: list[dict[str, Any]] = []
         kept_pos = np.flatnonzero(keep)
         pos_of = {int(p): q for q, p in enumerate(kept_pos)}

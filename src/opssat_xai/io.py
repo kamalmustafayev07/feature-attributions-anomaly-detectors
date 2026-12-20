@@ -1,4 +1,7 @@
-"""Path resolution (one helper, repository-root relative, Windows-safe), JSON/CSV helpers and manifests."""
+"""Helper functions for paths and files.
+
+Every step also saves a manifest here, a small file that records how the results were made.
+"""
 
 from __future__ import annotations
 
@@ -18,18 +21,18 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def repo_root() -> Path:
-    """Repository root (the directory containing pyproject.toml)."""
+    """Main folder of the project."""
     return _REPO_ROOT
 
 
 def resolve(path: str | Path) -> Path:
-    """Resolve ``path`` relative to the repository root (absolute paths are returned unchanged)."""
+    """Turn a path inside the project into a full path."""
     p = Path(path)
     return p if p.is_absolute() else (_REPO_ROOT / p)
 
 
 def relative_to_root(path: str | Path) -> str:
-    """Repository-relative POSIX string for ``path`` (falls back to the path itself)."""
+    """Turn a full path into a path inside the project."""
     p = Path(path)
     try:
         return p.resolve().relative_to(_REPO_ROOT).as_posix()
@@ -38,14 +41,14 @@ def relative_to_root(path: str | Path) -> str:
 
 
 def ensure_dir(path: str | Path) -> Path:
-    """Create the directory (and parents) if needed and return it."""
+    """Create a folder if it does not exist."""
     p = resolve(path)
     p.mkdir(parents=True, exist_ok=True)
     return p
 
 
 def prepare_run_dir(path: str | Path, force: bool = False, resume: bool = False) -> Path:
-    """Create a run directory; refuse to overwrite an existing non-empty one unless ``force`` or ``resume``."""
+    """Create a results folder. Old results are only touched with --force or --resume."""
     p = resolve(path)
     if p.exists() and any(p.iterdir()) and not (force or resume):
         raise FileExistsError(
@@ -71,7 +74,7 @@ class _NumpyEncoder(json.JSONEncoder):
 
 
 def write_json(path: str | Path, obj: Any) -> Path:
-    """Write ``obj`` as indented JSON (numpy types converted)."""
+    """Save an object as JSON."""
     p = resolve(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("w", encoding="utf-8") as f:
@@ -86,7 +89,7 @@ def read_json(path: str | Path) -> Any:
 
 
 def write_csv(path: str | Path, df: pd.DataFrame) -> Path:
-    """Write a DataFrame as CSV without the index, with full float precision."""
+    """Save a table as CSV without rounding."""
     p = resolve(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(p, index=False, float_format="%.17g", lineterminator="\n")
@@ -94,7 +97,7 @@ def write_csv(path: str | Path, df: pd.DataFrame) -> Path:
 
 
 def read_csv(path: str | Path) -> pd.DataFrame:
-    """Read a CSV written by :func:`write_csv`."""
+    """Read a table saved with write_csv()."""
     return pd.read_csv(resolve(path))
 
 
@@ -103,7 +106,7 @@ CHECKSUM_SUFFIXES = (".csv", ".npz", ".json", ".joblib", ".pt", ".md", ".tex")
 
 
 def sha256sum(path: str | Path, chunk_size: int = 1 << 20) -> str:
-    """SHA-256 hex digest of a file."""
+    """Return the SHA-256 checksum of a file."""
     import hashlib
 
     h = hashlib.sha256()
@@ -114,7 +117,7 @@ def sha256sum(path: str | Path, chunk_size: int = 1 << 20) -> str:
 
 
 def write_checksums(root: str | Path, filename: str = CHECKSUM_FILE) -> Path:
-    """Write ``<root>/CHECKSUMS.txt``: ``sha256  relative/path`` for every result file under ``root`` (figures excluded)."""
+    """Save the checksums of all result files in CHECKSUMS.txt."""
     r = resolve(root)
     lines = []
     for p in sorted(q for q in r.rglob("*") if q.is_file() and q.suffix in CHECKSUM_SUFFIXES and q.name != filename):
@@ -125,7 +128,7 @@ def write_checksums(root: str | Path, filename: str = CHECKSUM_FILE) -> Path:
 
 
 def verify_checksums(root: str | Path, filename: str = CHECKSUM_FILE) -> list[str]:
-    """Relative paths whose SHA-256 differs from ``CHECKSUMS.txt`` or that are missing."""
+    """List the files that are missing or have changed."""
     r = resolve(root)
     bad: list[str] = []
     for line in (r / filename).read_text(encoding="utf-8").splitlines():
@@ -139,7 +142,7 @@ def verify_checksums(root: str | Path, filename: str = CHECKSUM_FILE) -> list[st
 
 
 def git_commit_hash() -> str | None:
-    """Current git commit hash, or ``None`` when git or the repository is unavailable."""
+    """Current git commit, or None if git is not available."""
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=_REPO_ROOT, capture_output=True, text=True, timeout=10, check=False
@@ -150,7 +153,7 @@ def git_commit_hash() -> str | None:
 
 
 def package_versions() -> dict[str, str]:
-    """Versions of the packages that determine numerical results."""
+    """Versions of the packages that can affect the numbers."""
     from importlib.metadata import PackageNotFoundError, version
 
     versions: dict[str, str] = {}
@@ -163,12 +166,12 @@ def package_versions() -> dict[str, str]:
 
 
 def utc_now() -> str:
-    """ISO-8601 UTC timestamp."""
+    """Current time (UTC)."""
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 
 
 def start_manifest(config: dict[str, Any], script: str, seeds: dict[str, int] | None = None) -> dict[str, Any]:
-    """Create the manifest dictionary written to ``results/<run_name>/<stage>/manifest.json``."""
+    """Start the manifest with the config, the seeds and the versions."""
     return {
         "script": script,
         "run_name": config.get("run_name"),
@@ -188,7 +191,7 @@ def start_manifest(config: dict[str, Any], script: str, seeds: dict[str, int] | 
 def finish_manifest(
     manifest: dict[str, Any], run_dir: str | Path, files: list[str | Path] | None = None, filename: str = "manifest.json"
 ) -> Path:
-    """Stamp the end time, record written files and write the manifest JSON into ``run_dir``."""
+    """Add the end time and the list of files, then save the manifest."""
     manifest["end_time"] = utc_now()
     manifest["files_written"] = [relative_to_root(f) for f in (files or [])]
     return write_json(resolve(run_dir) / filename, manifest)

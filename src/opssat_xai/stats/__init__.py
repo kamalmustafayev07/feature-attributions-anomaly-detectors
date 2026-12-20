@@ -1,1 +1,1 @@
-"""Bootstrap CIs, paired comparisons, effect sizes, Holm correction and the frozen verdict rules."""
+"""Confidence intervals, paired tests and the rules behind our conclusions."""

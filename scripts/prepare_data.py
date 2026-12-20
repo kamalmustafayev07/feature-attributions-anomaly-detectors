@@ -1,8 +1,7 @@
-"""Stage 1: validate dataset.csv, build the splits, fit the scaler on the train nominals, write feature stats.
+"""Step 1: we check the dataset, split it and fit the scaler.
 
-Writes: data/processed/splits.json (identical for every run), data/processed/<run>/scaler.joblib,
-feature_stats_train_nominal.csv, correlation_train_nominal.csv, split_counts.json,
-results/<run>/prepare_data/manifest.json.
+This runs first, because every later step uses the splits and the scaler we save here.
+We fit the scaler on the nominal training segments only.
 
 Usage: uv run python scripts/prepare_data.py --config configs/base.yaml [--force]
 """
@@ -23,7 +22,7 @@ log = get_logger("opssat_xai.prepare_data")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Check the data, then save the splits, the scaler and some feature statistics."""
     parser = build_parser("Validate OPSSAT-AD, build splits, fit the train-nominal scaler.")
     args = parser.parse_args(argv)
     cfg = config_from_args(args)

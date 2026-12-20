@@ -1,4 +1,4 @@
-"""Plain helpers shared by the explainer classes (no base-class hierarchy)."""
+"""Helper functions for the explainers. Most of them save the progress, because KernelSHAP is slow."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from opssat_xai.io import resolve
 
 
 def score_function(detector: Any) -> Callable[[np.ndarray], np.ndarray]:
-    """``lambda Z: detector.score(Z)`` accepting any array-like (what shap passes in)."""
+    """Wrap the detector score in a function that SHAP can call."""
 
     def f(Z: np.ndarray) -> np.ndarray:
         return detector.score(check_matrix(np.asarray(Z, dtype=np.float64)))
@@ -30,9 +30,9 @@ def explain_with_checkpoint(
     log: Callable[[str], None] | None = None,
     fingerprint: str = "",
 ) -> np.ndarray:
-    """Explain ``X`` row by row, saving ``.npz`` checkpoints every ``every`` rows and resuming if one exists.
+    """Explain the rows one by one and save the progress, so we can continue a stopped run.
 
-    A checkpoint is resumed only if its ``row_ids``, ``X`` and ``fingerprint`` match; otherwise it is overwritten.
+    We only reuse saved progress if the rows, the model and the settings are the same.
     """
     X = check_matrix(X)
     row_ids = np.asarray(row_ids)
@@ -75,7 +75,7 @@ def _save_checkpoint(path: Path, row_ids: np.ndarray, X: np.ndarray, attr: np.nd
 
 
 def model_fingerprint(model_path: str | Path, cfg: dict[str, Any], method: str) -> str:
-    """MD5 of the model file and the explainer settings (what a checkpoint was computed with)."""
+    """Short code for the model and the SHAP settings. It tells us if saved progress still fits."""
     import hashlib
     import json
 

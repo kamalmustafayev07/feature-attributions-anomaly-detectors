@@ -1,9 +1,7 @@
-"""Single entry point: prepare_data -> run_detection -> run_attributions -> run_faithfulness -> run_stability ->
-run_stats -> run_robustness -> make_tables for every detector in ``detectors_in_scope``.
+"""Runs the whole project with one command, from preparing the data to the final tables.
 
-``--level 1`` runs deletion under R1 and R2, insertion under R1 only, 15 stability copies and no robustness stage.
-Each stage runs as a subprocess with the same interpreter and writes its own manifest; this script writes
-results/<run_name>/manifest.json and prints the files written, nothing else.
+The steps run one after the other, and we stop if one fails. Level 2 is the full experiment.
+Level 1 is a shorter version: no insertion with R2, 15 noisy copies and no robustness step.
 
 Usage: uv run python scripts/run_all.py --config configs/base.yaml [--level 1|2] [--force] [--resume]
 """
@@ -22,7 +20,7 @@ STAGES = ["prepare_data", "run_detection", "run_attributions", "run_faithfulness
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Run all steps, then save the checksums and list the new files."""
     parser = build_parser("Run the whole pipeline.")
     parser.add_argument("--level", type=int, choices=(1, 2), default=None, help="1 = minimum subset, 2 = full (default: config 'level')")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")

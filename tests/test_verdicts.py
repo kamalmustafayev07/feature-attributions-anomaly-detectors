@@ -18,8 +18,8 @@ def test_four_outcomes():
     assert comparison_verdict(-0.08, -0.14, -0.02) == Verdict.WORSE
     assert comparison_verdict(0.01, -0.03, 0.04) == Verdict.EQUIVALENT
     assert comparison_verdict(0.03, -0.02, 0.08) == Verdict.INCONCLUSIVE
-    assert comparison_verdict(0.08, -0.01, 0.17) == Verdict.INCONCLUSIVE  # large mean but CI includes 0
-    assert comparison_verdict(0.02, 0.005, 0.035) == Verdict.EQUIVALENT  # CI excludes 0 but inside the margin
+    assert comparison_verdict(0.08, -0.01, 0.17) == Verdict.INCONCLUSIVE  # large difference, but the interval includes 0
+    assert comparison_verdict(0.02, 0.005, 0.035) == Verdict.EQUIVALENT  # interval excludes 0, but the difference is too small
     assert comparison_verdict(float("nan"), 0.0, 0.1) == Verdict.INCONCLUSIVE
 
 
@@ -30,7 +30,7 @@ def test_faithful_requires_both_strategies():
 
 
 def test_required_n():
-    assert required_n(0.2, 0.05) == 62  # ceil((1.96 * 0.2 / 0.05)^2) = ceil(61.5)
+    assert required_n(0.2, 0.05) == 62  # (1.96 * 0.2 / 0.05)^2 = 61.5, rounded up
     assert required_n(0.0) is None and required_n(float("nan")) is None
 
 
@@ -49,7 +49,7 @@ def test_add_verdicts_and_rq():
 
 
 def test_margin_per_scale_and_primary_metric():
-    # the same difference is "better" on the rank scale (margin 0.05) but "inconclusive" on z (margin 0.25)
+    # the same difference is "better" on the rank scale but "inconclusive" on the z scale
     table = pd.DataFrame({
         "detector": ["d", "d"], "metric": ["audc_rank", "audc_z"], "strategy": ["R1", "R1"], "direction": ["deletion"] * 2,
         "comparison": ["shap_vs_dev"] * 2, "mean_diff": [0.1, 0.1], "ci_low": [0.05, 0.05], "ci_high": [0.15, 0.15], "sd_diff": [0.1, 0.1],
@@ -66,8 +66,8 @@ def test_margin_per_scale_and_primary_metric():
 
 def test_absolute_stability_rule():
     assert stability_verdict((0.6, 0.8), (0.75, 0.9)) == "stable"
-    assert stability_verdict((0.3, 0.45), (0.75, 0.9)) == "unstable"   # Jaccard CI entirely below 0.5
-    assert stability_verdict((0.6, 0.8), (0.5, 0.65)) == "unstable"    # Spearman CI entirely below 0.7
+    assert stability_verdict((0.3, 0.45), (0.75, 0.9)) == "unstable"   # Jaccard interval fully below 0.5
+    assert stability_verdict((0.6, 0.8), (0.5, 0.65)) == "unstable"    # Spearman interval fully below 0.7
     assert stability_verdict((0.45, 0.6), (0.75, 0.9)) == "inconclusive"
     assert stability_verdict((float("nan"), 0.6), (0.75, 0.9)) == "inconclusive"
     summary = pd.DataFrame({

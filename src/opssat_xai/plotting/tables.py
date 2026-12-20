@@ -1,4 +1,4 @@
-"""Export result tables as Markdown and LaTeX so that no number in the paper is typed by hand."""
+"""Writes tables as Markdown and LaTeX. Used by make_tables.py."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _fmt(v: object, digits: int) -> str:
 
 
 def df_to_markdown(df: pd.DataFrame, digits: int = 3) -> str:
-    """GitHub-flavoured Markdown table (no external dependency)."""
+    """Turn a table into Markdown."""
     cols = [str(c) for c in df.columns]
     lines = ["| " + " | ".join(cols) + " |", "|" + "|".join(["---"] * len(cols)) + "|"]
     for _, row in df.iterrows():
@@ -28,7 +28,7 @@ def df_to_markdown(df: pd.DataFrame, digits: int = 3) -> str:
 
 
 def df_to_latex(df: pd.DataFrame, digits: int = 3, caption: str | None = None, label: str | None = None) -> str:
-    """Minimal LaTeX ``tabular`` (booktabs-style rules) without pandas' jinja2 dependency."""
+    """Turn a table into LaTeX."""
     cols = [str(c).replace("_", "\\_") for c in df.columns]
     lines = ["\\begin{table}[t]", "\\centering", "\\begin{tabular}{" + "l" * len(cols) + "}", "\\toprule",
              " & ".join(cols) + " \\\\", "\\midrule"]
@@ -44,7 +44,7 @@ def df_to_latex(df: pd.DataFrame, digits: int = 3, caption: str | None = None, l
 
 
 def write_table(df: pd.DataFrame, path_stem: str | Path, digits: int = 3, caption: str | None = None, label: str | None = None) -> list[Path]:
-    """Write ``<stem>.md`` and ``<stem>.tex``; returns the written paths."""
+    """Save a table in both formats."""
     stem = resolve(path_stem)
     stem.parent.mkdir(parents=True, exist_ok=True)
     md = stem.with_suffix(".md")

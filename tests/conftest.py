@@ -1,5 +1,4 @@
-"""Synthetic fixtures: a DataFrame with the dataset.csv schema (18 features, channel, anomaly, train), a config
-pointing at it in a temp directory, and a linear scorer with a known feature ordering. No data is downloaded."""
+"""Small made-up data for the tests, so they run fast and need no download."""
 
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ import pytest
 from opssat_xai.config import load_config
 from opssat_xai.data.loader import md5sum
 
-warnings.filterwarnings("ignore", category=UserWarning)  # IsolationForest max_samples > n_samples on tiny data
+warnings.filterwarnings("ignore", category=UserWarning)  # the test data has fewer rows than max_samples
 
 FEATURES = ["mean", "var", "std", "kurtosis", "skew", "n_peaks", "duration", "len", "len_weighted", "gaps_squared",
             "var_div_duration", "var_div_len", "smooth10_n_peaks", "smooth20_n_peaks", "diff_peaks", "diff2_peaks",
@@ -24,7 +23,7 @@ COUNTS = {"train_nominal": 120, "train_anomaly": 30, "test_nominal": 40, "test_a
 
 
 def make_synthetic_frame(counts: dict[str, int] = COUNTS, seed: int = 0) -> pd.DataFrame:
-    """Nominals ~ N(0, 1), anomalies shifted on the first features; 4 channels; official train column."""
+    """A table that looks like dataset.csv. Anomalies are shifted in the first features."""
     rng = np.random.default_rng(seed)
     rows = []
     for key, n in counts.items():
@@ -46,7 +45,7 @@ def synthetic_frame() -> pd.DataFrame:
 
 @pytest.fixture
 def synthetic_cfg(tmp_path: Path, synthetic_frame: pd.DataFrame) -> dict[str, Any]:
-    """Project config rewired to the synthetic CSV and a temp results/processed tree."""
+    """Our config, but pointing to the made-up data and a temporary folder."""
     csv = tmp_path / "dataset.csv"
     synthetic_frame.to_csv(csv, index=False)
     cfg = copy.deepcopy(load_config("configs/base.yaml"))
@@ -67,8 +66,7 @@ def synthetic_cfg(tmp_path: Path, synthetic_frame: pd.DataFrame) -> dict[str, An
 
 @pytest.fixture
 def linear_scorer():
-    """``score(X) = X @ w`` with strictly decreasing positive weights, so the true deletion ranking of a row x is
-    ``argsort(-(w * x))``."""
+    """A simple detector where we know the correct feature ranking."""
     w = np.linspace(2.0, 0.1, len(FEATURES))
 
     def score(X: np.ndarray) -> np.ndarray:
@@ -79,7 +77,7 @@ def linear_scorer():
 
 @pytest.fixture
 def standardized_arrays(synthetic_cfg: dict[str, Any]):
-    """Standardized train-nominal / validation / test arrays built from the synthetic frame."""
+    """The made-up data, split and scaled."""
     from opssat_xai.config import active_feature_names
     from opssat_xai.data.loader import dataset_arrays, load_dataset
     from opssat_xai.data.preprocess import build_standardized_data, fit_scaler

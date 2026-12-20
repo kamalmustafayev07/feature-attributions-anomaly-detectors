@@ -1,5 +1,7 @@
-"""Deletion and insertion curves for one anomaly, batched: all perturbed rows for all rankings of one anomaly
-are built as one array and scored with ONE ``score`` call per (strategy, direction)."""
+"""Builds the deletion and insertion curves. audc.py then computes their areas.
+
+We score all changed versions of one anomaly in a single call, which is much faster.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from opssat_xai.faithfulness.replacement import ReplacementStrategy
 
 
 def features_to_replace(ranking: np.ndarray, k: int, direction: str) -> np.ndarray:
-    """Deletion replaces the top-k; insertion starts fully replaced and reinstates the top-k originals."""
+    """Features to replace at step k. Deletion replaces the top k, insertion replaces all the others."""
     ranking = np.asarray(ranking, dtype=int).reshape(-1)
     if direction == "deletion":
         return ranking[:k]
@@ -24,7 +26,7 @@ def features_to_replace(ranking: np.ndarray, k: int, direction: str) -> np.ndarr
 def perturbed_rows(
     x: np.ndarray, ranking: np.ndarray, strategy: ReplacementStrategy, direction: str, rng: np.random.Generator
 ) -> np.ndarray:
-    """All ``(K + 1) * m`` perturbed rows for ``k = 0..K`` (K = d), ordered by k then draw."""
+    """All changed versions of a row, from step 0 to the last feature."""
     x = np.asarray(x, dtype=np.float64).reshape(-1)
     K = x.shape[0]
     blocks = [strategy.replace(x, features_to_replace(ranking, k, direction), rng) for k in range(K + 1)]
@@ -39,7 +41,7 @@ def score_curve(
     direction: str,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """Raw score per k (draws averaged), shape ``(K + 1,)``, one ``score_fn`` call."""
+    """Score at every step for one ranking."""
     rows = perturbed_rows(x, ranking, strategy, direction, rng)
     K = np.asarray(x).reshape(-1).shape[0]
     scores = np.asarray(score_fn(rows), dtype=np.float64).reshape(K + 1, strategy.m)
@@ -54,11 +56,7 @@ def curves_for_anomaly(
     directions: Sequence[str],
     rng: np.random.Generator,
 ) -> list[dict[str, Any]]:
-    """Curves for every ``(explainer, repeat, ranking)`` of one anomaly.
-
-    Returns records ``{explainer, repeat, strategy, direction, k, score_raw}``; one score call per
-    (strategy, direction) covers all rankings, so memory stays at one anomaly's batch.
-    """
+    """Curves of all rankings for one anomaly, for every strategy and direction."""
     x = np.asarray(x, dtype=np.float64).reshape(-1)
     K = x.shape[0]
     records: list[dict[str, Any]] = []

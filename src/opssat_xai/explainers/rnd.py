@@ -1,4 +1,4 @@
-"""RND floor: a uniformly random permutation of the features per row, seeded by (row_id, repeat)."""
+"""RND, the random baseline. It shows how well a ranking does when it knows nothing."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from opssat_xai.seeds import rng
 
 
 class RndExplainer:
-    """Random ranking; ``attribute`` returns scores whose descending order is a random permutation."""
+    """Gives the features a random order."""
 
     name = "rnd"
     method = "rnd"
@@ -19,7 +19,7 @@ class RndExplainer:
         self.repeat = int(repeat)
 
     def attribute(self, X: np.ndarray, row_ids: np.ndarray | None = None) -> np.ndarray:
-        """Row ``i`` gets ``rng(seed, 'rnd', row_id, repeat).permutation(d)`` as float scores."""
+        """One random order per row. The same row and repeat always give the same order."""
         X = check_matrix(X)
         n, d = X.shape
         ids = np.arange(n) if row_ids is None else np.asarray(row_ids)

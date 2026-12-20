@@ -1,4 +1,4 @@
-"""Deletion / insertion curves: mean normalized score per k with a bootstrap band, three explainers on one axis."""
+"""Plots for the faithfulness test and the ablation."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from opssat_xai.stats.bootstrap import bootstrap_mean
 
 
 def mean_curve_with_band(long_df: pd.DataFrame, score_col: str, B: int, seed: int) -> pd.DataFrame:
-    """Per (explainer, k): mean over anomalies (repeats averaged first) with a percentile bootstrap band."""
+    """Average curve of each explainer with its confidence band."""
     per_anomaly = long_df.groupby(["explainer", "anomaly_id", "k"], as_index=False)[score_col].mean()
     rows = []
     for (explainer, k), g in per_anomaly.groupby(["explainer", "k"], sort=True):
@@ -27,7 +27,7 @@ def plot_faithfulness_curves(
     long_df: pd.DataFrame, detector: str, strategy: str, out_path: str | Path, score_col: str = "score_rank",
     B: int = 500, seed: int = 0, y_range: tuple[float, float] | None = None,
 ) -> Path:
-    """One figure with deletion and insertion panels for one detector and strategy."""
+    """Deletion and insertion curves for one detector."""
     directions = [d for d in ("deletion", "insertion") if d in set(long_df["direction"])]
     fig, axes = plt.subplots(1, len(directions), figsize=(4.2 * len(directions), 3.4), sharey=True, squeeze=False)
     K = int(long_df["k"].max())
@@ -58,7 +58,7 @@ def plot_faithfulness_curves(
 
 
 def plot_ablation_comparison(audc_main: pd.DataFrame, audc_ablation: pd.DataFrame, out_path: str | Path, value_col: str = "audc_rank") -> Path:
-    """Paired dots: mean AUDC per explainer in the main run vs ablation A, one panel per (strategy, direction)."""
+    """Mean AUDC of the main run next to ablation A."""
     keys = ["detector", "strategy", "direction", "explainer"]
     a = audc_main.groupby(keys)[value_col].mean().rename("main")
     b = audc_ablation.groupby(keys)[value_col].mean().rename("ablation_A")

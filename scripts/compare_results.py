@@ -1,11 +1,10 @@
-"""Compare two results directories (fresh-clone / Docker reproduction) within per-file tolerances.
+"""Compares two result folders, for example ours with one from Docker or another computer.
 
-Tolerances: 1e-6 (absolute) for everything, except files under the KernelSHAP detectors (ocsvm, knn, autoencoder)
-and the stages that aggregate over them (stats, robustness, tables) which get 1e-3. Volatile manifest keys and
-timing / memory columns are ignored.
+Numbers may differ by at most 1e-6, or 1e-3 where KernelSHAP is involved. Running times, memory
+and details such as the computer name are ignored, because they always differ.
 
-Usage: uv run python scripts/compare_results.py --reference results/main --candidate results_docker/main [--tol 1e-6] [--tol-shap 1e-3]
-Exit code 0 = all files match, 1 = mismatches (listed), 2 = usage error.
+Usage: uv run python scripts/compare_results.py --reference results/main --candidate results/docker/main [--tol 1e-6] [--tol-shap 1e-3]
+Exit code: 0 = all files match, 1 = some differ (they are listed), 2 = wrong usage.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ def _json_equal(a: object, b: object, tol: float) -> bool:
 
 
 def compare_file(ref: Path, cand: Path, tol: float) -> str | None:
-    """Return ``None`` if equal within ``tol``, else a short reason."""
+    """Compare one file. Returns None if it matches, otherwise a short reason."""
     if not cand.exists():
         return "missing in candidate"
     if ref.suffix == ".csv":
@@ -84,11 +83,11 @@ def compare_file(ref: Path, cand: Path, tol: float) -> str | None:
         a = _strip(json.loads(ref.read_text(encoding="utf-8")))
         b = _strip(json.loads(cand.read_text(encoding="utf-8")))
         return None if _json_equal(a, b, tol) else "json content differs (volatile keys ignored)"
-    return None  # other files (figures, logs, models) are not compared
+    return None  # figures, logs and models are not compared
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Compare all files and print the result for each."""
     parser = argparse.ArgumentParser(description="Compare two results directories within tolerances.")
     parser.add_argument("--reference", required=True)
     parser.add_argument("--candidate", required=True)

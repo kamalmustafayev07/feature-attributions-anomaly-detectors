@@ -1,4 +1,4 @@
-"""Percentile bootstrap (B = 2000 by default) for means, seeded through SeedSequence."""
+"""Bootstrap confidence intervals for averages."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from opssat_xai.seeds import rng
 
 
 def bootstrap_mean(x: np.ndarray, B: int = 2000, seed: int = 0, alpha: float = 0.05, key: str = "mean") -> dict[str, float]:
-    """Mean of ``x`` with a percentile bootstrap CI over its elements (NaNs are dropped first)."""
+    """Mean with its confidence interval. Missing values are ignored."""
     x = np.asarray(x, dtype=np.float64).reshape(-1)
     x = x[np.isfinite(x)]
     n = x.shape[0]
@@ -29,7 +29,7 @@ def bootstrap_mean(x: np.ndarray, B: int = 2000, seed: int = 0, alpha: float = 0
 
 
 def bootstrap_paired_mean_diff(a: np.ndarray, b: np.ndarray, B: int = 2000, seed: int = 0, alpha: float = 0.05, key: str = "diff") -> dict[str, float]:
-    """Paired bootstrap on ``a - b`` (rows resampled together)."""
+    """Mean difference between two paired sets, with its confidence interval."""
     a = np.asarray(a, dtype=np.float64).reshape(-1)
     b = np.asarray(b, dtype=np.float64).reshape(-1)
     if a.shape != b.shape:

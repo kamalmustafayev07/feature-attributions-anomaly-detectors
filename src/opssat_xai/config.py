@@ -1,4 +1,7 @@
-"""YAML config loading with ``include`` merging and ``--set key.path=value`` overrides (argparse only)."""
+"""Reads the settings from the YAML files. Every script starts with this.
+
+A config can include other files, and --set changes a single value from the command line.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ DEFAULT_CONFIG = "configs/base.yaml"
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    """Recursively merge ``override`` into a copy of ``base`` (dicts merge, everything else replaces)."""
+    """Merge two configs. Values from override win."""
     out = copy.deepcopy(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(out.get(key), dict):
@@ -26,7 +29,7 @@ def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]
 
 
 def load_config(path: str | Path) -> dict[str, Any]:
-    """Load a YAML file; files listed under ``include`` (relative to it) are loaded first and overridden by it."""
+    """Read a config file together with the files it includes."""
     p = resolve(path)
     with p.open("r", encoding="utf-8") as f:
         raw = yaml.safe_load(f) or {}
@@ -43,7 +46,7 @@ def load_config(path: str | Path) -> dict[str, Any]:
 
 
 def set_by_path(cfg: dict[str, Any], dotted: str, value: Any) -> None:
-    """Set ``cfg[a][b][c] = value`` for ``dotted == "a.b.c"``, creating intermediate dicts."""
+    """Set one nested value, for example "a.b.c"."""
     keys = dotted.split(".")
     node = cfg
     for k in keys[:-1]:
@@ -54,7 +57,7 @@ def set_by_path(cfg: dict[str, Any], dotted: str, value: Any) -> None:
 
 
 def apply_overrides(cfg: dict[str, Any], overrides: list[str] | None) -> dict[str, Any]:
-    """Apply ``key.path=value`` overrides; values are parsed as YAML (so ``[a,b]``, ``0.1``, ``true`` work)."""
+    """Apply the values given with --set."""
     out = copy.deepcopy(cfg)
     for item in overrides or []:
         if "=" not in item:
@@ -65,7 +68,7 @@ def apply_overrides(cfg: dict[str, Any], overrides: list[str] | None) -> dict[st
 
 
 def build_parser(description: str) -> argparse.ArgumentParser:
-    """Common CLI: ``--config`` (repeatable, merged in order), ``--set`` overrides, ``--force``, ``--resume``."""
+    """Command line options that all scripts share."""
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--config", action="append", default=None,
                         help=f"YAML config file(s), merged in order (default: {DEFAULT_CONFIG})")
@@ -77,7 +80,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
 
 
 def config_from_args(args: argparse.Namespace) -> dict[str, Any]:
-    """Load and merge the configs named in ``args`` and apply the overrides."""
+    """Build the final config from the command line options."""
     paths = args.config or [DEFAULT_CONFIG]
     cfg: dict[str, Any] = {}
     for p in paths:
@@ -86,7 +89,7 @@ def config_from_args(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def active_feature_names(cfg: dict[str, Any]) -> list[str]:
-    """Configured feature names minus ``features.exclude`` (order preserved)."""
+    """Features in use, without the excluded ones."""
     names = list(cfg["features"]["names"])
     exclude = set(cfg["features"].get("exclude") or [])
     unknown = exclude - set(names)
@@ -96,15 +99,15 @@ def active_feature_names(cfg: dict[str, Any]) -> list[str]:
 
 
 def results_dir(cfg: dict[str, Any], *parts: str) -> Path:
-    """``results/<run_name>/<parts...>`` resolved against the repository root."""
+    """Folder for the results of this run."""
     return resolve(Path(cfg["paths"]["results"]) / cfg["run_name"] / Path(*parts))
 
 
 def figures_dir(cfg: dict[str, Any], *parts: str) -> Path:
-    """``figures/<run_name>/<parts...>`` resolved against the repository root."""
+    """Folder for the figures of this run."""
     return resolve(Path(cfg["paths"]["figures"]) / cfg["run_name"] / Path(*parts))
 
 
 def processed_dir(cfg: dict[str, Any]) -> Path:
-    """``data/processed/<run_name>`` (scaler and per-run processed artifacts; splits.json lives one level up)."""
+    """Folder for the scaler and other prepared data of this run."""
     return resolve(Path(cfg["paths"]["data_processed"]) / cfg["run_name"])

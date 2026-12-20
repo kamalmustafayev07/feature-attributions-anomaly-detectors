@@ -1,7 +1,7 @@
-"""PyTorch (CPU-only) autoencoder detector: d -> 8 -> 4 -> 8 -> d, score = per-row reconstruction MSE.
+"""Small autoencoder, used in the extension.
 
-Determinism: ``torch.manual_seed``, ``torch.use_deterministic_algorithms(True)`` and ``torch.set_num_threads(1)``
-during ``fit``. Never calls ``.cuda()``; tensors stay on the CPU.
+It learns to rebuild nominal segments, so a segment it rebuilds badly is probably an anomaly.
+It runs on the CPU with fixed seeds, so the training gives the same result every time.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from opssat_xai.io import resolve
 
 
 class AutoencoderNet(nn.Module):
-    """Symmetric MLP autoencoder with ReLU hidden layers and a linear output."""
+    """The network: the features are squeezed to a few values and then rebuilt."""
 
     def __init__(self, input_dim: int, hidden: tuple[int, ...] = (8, 4)) -> None:
         super().__init__()
@@ -39,12 +39,12 @@ class AutoencoderNet(nn.Module):
         self.decoder = nn.Sequential(*dec)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Reconstruct ``x``."""
+        """Rebuild the input."""
         return self.decoder(self.encoder(x))
 
 
 class AutoencoderDetector:
-    """Autoencoder behind the common detector contract (fit / score / threshold / predict)."""
+    """The autoencoder as an anomaly detector."""
 
     name = "autoencoder"
 
@@ -77,7 +77,7 @@ class AutoencoderDetector:
         self.best_epoch: int | None = None
 
     def fit(self, X_nominal: np.ndarray) -> "AutoencoderDetector":
-        """Train on nominal rows only with early stopping on a 10% hold-out of those rows."""
+        """Train on nominal rows. Training stops early when the error on held-out rows no longer improves."""
         X = check_matrix(X_nominal, "X_nominal")
         if X.shape[1] != self.input_dim:
             raise ValueError(f"input_dim={self.input_dim} but X has {X.shape[1]} columns")
@@ -127,14 +127,14 @@ class AutoencoderDetector:
         return self
 
     def reconstruct(self, X: np.ndarray) -> np.ndarray:
-        """Reconstructions as float64 ``(n, d)`` (computed in float32 on the CPU)."""
+        """Return the rebuilt rows."""
         require_fitted(self.net, self.name)
         with torch.no_grad():
             out = self.net(torch.tensor(check_matrix(X), dtype=torch.float32))
         return out.numpy().astype(np.float64)
 
     def score(self, X: np.ndarray) -> np.ndarray:
-        """Per-row reconstruction MSE: higher = more anomalous."""
+        """Mean squared error between each row and its reconstruction."""
         require_fitted(self.net, self.name)
         with torch.no_grad():
             x = torch.tensor(check_matrix(X), dtype=torch.float32)
@@ -142,15 +142,15 @@ class AutoencoderDetector:
         return mse.numpy().astype(np.float64)
 
     def set_threshold_from_validation(self, X_val: np.ndarray, y_val: np.ndarray, rule: str = "max_f1") -> float:
-        """Choose and store the threshold on the validation set."""
+        """Choose the alarm threshold on the validation set."""
         return fit_threshold(self, X_val, y_val, rule)
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        """``score(X) >= threshold``."""
+        """True for rows that raise an alarm."""
         return predict_from_scores(self.score(X), self.threshold, self.name)
 
     def save(self, path: str | Path) -> Path:
-        """Save weights and hyper-parameters with ``torch.save``."""
+        """Save the weights and settings."""
         require_fitted(self.net, self.name)
         p = resolve(path)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +166,7 @@ class AutoencoderDetector:
 
     @classmethod
     def load(cls, path: str | Path) -> "AutoencoderDetector":
-        """Load a detector saved by :meth:`save` (CPU)."""
+        """Load a saved autoencoder."""
         payload = torch.load(resolve(path), map_location="cpu", weights_only=True)
         det = cls(
             input_dim=payload["input_dim"], hidden=payload["hidden"], lr=payload["lr"],

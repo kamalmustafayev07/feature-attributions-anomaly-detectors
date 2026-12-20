@@ -1,7 +1,7 @@
-"""Anomaly detectors behind one contract: fit(X_nominal), score(X) (higher = more anomalous), threshold, predict.
+"""The four anomaly detectors.
 
-``build_detector`` / ``save_fitted`` / ``load_fitted`` are the only places that map config names to classes
-(plain functions, no registry).
+They all work the same way: fit on nominal data, give a score (higher = more anomalous) and
+raise an alarm above the threshold. The functions below create, save and load them by name.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ DETECTOR_NAMES: tuple[str, ...] = ("iforest", "ocsvm", "knn", "autoencoder")
 
 
 def build_detector(name: str, cfg: dict[str, Any], input_dim: int, params: dict[str, Any] | None = None) -> Any:
-    """Instantiate a detector from ``cfg['detectors'][name]`` (seeds derived from the global seed)."""
+    """Create a detector with the settings from the config."""
     from opssat_xai.detectors.autoencoder import AutoencoderDetector
     from opssat_xai.detectors.iforest import IsolationForestDetector
     from opssat_xai.detectors.knn import KNNDetector
@@ -48,14 +48,14 @@ def build_detector(name: str, cfg: dict[str, Any], input_dim: int, params: dict[
 
 
 def model_filename(name: str, cfg: dict[str, Any]) -> str:
-    """File name under results/<run>/detection/ holding the fitted detector."""
+    """Name of the file that stores the trained detector."""
     if name == "autoencoder":
         return str(cfg["detectors"]["autoencoder"].get("weights_file", "ae.pt"))
     return f"{name}.joblib"
 
 
 def save_fitted(detector: Any, path: str | Path) -> Path:
-    """Persist a fitted detector (torch.save for the autoencoder, joblib otherwise)."""
+    """Save a trained detector."""
     from opssat_xai.detectors.base import save_detector
 
     if detector.name == "autoencoder":
@@ -64,7 +64,7 @@ def save_fitted(detector: Any, path: str | Path) -> Path:
 
 
 def load_fitted(name: str, path: str | Path) -> Any:
-    """Load a detector persisted by :func:`save_fitted`."""
+    """Load a trained detector."""
     from opssat_xai.detectors.autoencoder import AutoencoderDetector
     from opssat_xai.detectors.base import load_detector
 

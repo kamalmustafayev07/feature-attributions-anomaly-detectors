@@ -1,4 +1,7 @@
-"""StandardScaler fitted on the train nominals only; every downstream array is standardized float64."""
+"""Scales the features and prepares the arrays for all later steps.
+
+The scaler only sees nominal training segments, so nothing leaks in from validation or test.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +22,7 @@ from opssat_xai.io import resolve
 
 
 def fit_scaler(X_train_nominal: np.ndarray, y_train_nominal: np.ndarray | None = None) -> StandardScaler:
-    """Fit a StandardScaler on train-nominal rows. If labels are given, assert that none is an anomaly."""
+    """Fit the scaler on nominal training rows. Raises an error if an anomaly is among them."""
     X = check_matrix(X_train_nominal, "X_train_nominal")
     if y_train_nominal is not None and np.any(np.asarray(y_train_nominal) != 0):
         raise AssertionError("fit_scaler received anomalous rows; the scaler must see train nominals only")
@@ -27,12 +30,12 @@ def fit_scaler(X_train_nominal: np.ndarray, y_train_nominal: np.ndarray | None =
 
 
 def transform(scaler: StandardScaler, X: np.ndarray) -> np.ndarray:
-    """Standardize ``X`` and return float64."""
+    """Scale X with a fitted scaler."""
     return np.asarray(scaler.transform(check_matrix(X)), dtype=np.float64)
 
 
 def save_scaler(scaler: StandardScaler, path: str | Path) -> Path:
-    """Persist the scaler with joblib."""
+    """Save the scaler."""
     p = resolve(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(scaler, p)
@@ -40,12 +43,12 @@ def save_scaler(scaler: StandardScaler, path: str | Path) -> Path:
 
 
 def load_scaler(path: str | Path) -> StandardScaler:
-    """Load a scaler persisted by :func:`save_scaler`."""
+    """Load a saved scaler."""
     return joblib.load(resolve(path))
 
 
 def feature_stats(X: np.ndarray, feature_names: list[str]) -> pd.DataFrame:
-    """Per-feature summary (raw units) used for the metadata investigation."""
+    """Basic statistics of each feature, before scaling."""
     X = check_matrix(X)
     q = np.quantile(X, [0.0, 0.25, 0.5, 0.75, 1.0], axis=0)
     return pd.DataFrame({
@@ -58,7 +61,7 @@ def feature_stats(X: np.ndarray, feature_names: list[str]) -> pd.DataFrame:
 
 @dataclass
 class StandardizedData:
-    """Everything a run needs after preprocessing, already standardized."""
+    """All scaled data that one run needs."""
 
     feature_names: list[str]
     X_train_nominal: np.ndarray
@@ -69,18 +72,18 @@ class StandardizedData:
     y_test: TestLabels
     channel_val: np.ndarray
     channel_test: np.ndarray
-    test_row_ids: np.ndarray       # positions into dataset.csv
+    test_row_ids: np.ndarray       # row numbers in dataset.csv
     test_segment_ids: np.ndarray
     splits: Splits
 
     @property
     def d(self) -> int:
-        """Number of active features."""
+        """Number of features in use."""
         return len(self.feature_names)
 
 
 def build_standardized_data(arrays: DatasetArrays, splits: Splits, scaler: StandardScaler) -> StandardizedData:
-    """Assemble the standardized train-nominal / validation / test arrays from raw arrays and splits."""
+    """Scale every split and put the arrays together."""
     X = arrays.X
     return StandardizedData(
         feature_names=list(arrays.feature_names),
@@ -99,7 +102,7 @@ def build_standardized_data(arrays: DatasetArrays, splits: Splits, scaler: Stand
 
 
 def load_standardized_data(cfg: dict[str, Any]) -> StandardizedData:
-    """Load dataset.csv, data/processed/splits.json and the run's scaler and return standardized arrays."""
+    """Load the dataset, the splits and the scaler, and return the scaled data."""
     df = load_dataset(cfg)
     names = active_feature_names(cfg)
     arrays = dataset_arrays(df, cfg, names)

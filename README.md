@@ -4,19 +4,32 @@ Faithfulness and Stability of Feature Attributions for Lightweight Spacecraft Te
 
 ## Purpose
 
-This repository evaluates whether SHAP attributions for lightweight anomaly detectors (Isolation Forest, One-Class SVM and a small PyTorch autoencoder) trained on the OPSSAT-AD telemetry benchmark are faithful (deletion/insertion curves under two replacement strategies), stable under 5% Gaussian input noise, and better than a model-free deviation ranking (DEV), with a random ranking (RND) as the floor. Every number comes from a CSV in `results/` written by a script with a manifest, thresholds and hyper-parameters are chosen on a validation split only, and the test split is read once. The design is frozen in the execution plan of 2026-11-05; deviations go to `docs/decisions.md`.
+This project tests whether SHAP explanations of lightweight anomaly detectors can be trusted. We train Isolation Forest and One-Class SVM on real satellite telemetry (OPSSAT-AD) and check whether the explanations are faithful and stable. We compare SHAP with a simple deviation ranking (DEV) and a random ranking (RND). kNN and a small autoencoder are included as an extension. Thresholds and settings are chosen on validation data only. Our decisions are in `docs/decisions.md`.
 
-## Install (Windows 11, uv)
+## Install
+
+The project uses Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/). We ran it on Windows and on Ubuntu.
+
+Install uv once. On Windows:
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # once
-uv python install 3.12
-uv sync --frozen            # creates .venv from the committed uv.lock (CPU-only torch from the PyTorch index)
-uv run python -c "import torch, shap, sklearn; print(torch.__version__, torch.cuda.is_available(), shap.__version__, sklearn.__version__)"
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+On Linux or macOS:
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then, in the project folder:
+
+```
+uv sync --frozen
 uv run pytest -q
 ```
 
-`torch.cuda.is_available()` must print `False`: the environment is CPU-only by design. Never regenerate `uv.lock` on the second machine; dependency changes go through `uv add` + commit of the new lock.
+The first command installs the exact package versions from `uv.lock`. The second one runs the tests, and all of them should pass. Everything runs on the CPU, so no GPU is needed.
 
 ## Data
 
@@ -27,57 +40,123 @@ Download both files of OPSSAT-AD **version 2** from <https://zenodo.org/records/
 | `data/raw/dataset.csv` | `5246fdc5e4630a4cecbf7fb6bc8b795e` |
 | `data/raw/segments.csv` | `72f109630abb933a386106897a631188` (only used for example figures) |
 
-Check on Windows with `certutil -hashfile data\raw\dataset.csv MD5`, then verify the loader's assertions (MD5, 2,123 rows, 18 feature columns, Table 1 counts 1273/321 train and 416/113 test):
+To check that you have the right file, run:
 
-```powershell
+```
 uv run python -m opssat_xai.data.loader --verify
 ```
+
+It checks the MD5, the 2,123 rows, the 18 features and the class counts.
 
 Column names are in `configs/data.yaml`.
 
 ## Running
 
-Every script takes `--config <yaml>` (repeatable; default `configs/base.yaml`, which includes the other config files), `--set key.path=value` overrides, `--force` (overwrite an existing stage directory) and `--resume` (continue from KernelSHAP checkpoints). Each stage writes `results/<run_name>/<stage>/manifest.json` with the merged config, package versions, Python version, hostname, seeds, git commit and start/end times.
+One command runs one complete experiment, from preparing the data to the final tables:
 
-```powershell
+```
+uv run python scripts/run_all.py --config configs/base.yaml
+```
+
+We made four runs. The times are from our laptop:
+
+| Run | Config | What it does | Time |
+|---|---|---|---|
+| main | `configs/base.yaml` | Isolation Forest and One-Class SVM with all 18 features | about 3 h |
+| ablation A | `configs/ablation_A.yaml` | without `len`, `duration` and `gaps_squared` | about 1 h 10 min |
+| ablation B | `configs/ablation_B.yaml` | also without `len_weighted`, `var_div_len` and `var_div_duration` | about 50 min |
+| extension | `configs/extension.yaml` | kNN and the autoencoder with all 18 features | about 55 min |
+
+You can also run the steps one by one, in this order:
+
+```
 uv run python scripts/prepare_data.py --config configs/base.yaml
 uv run python scripts/run_detection.py --config configs/base.yaml
-uv run python scripts/run_attributions.py --config configs/base.yaml          # --max-rows 10 for the pilot; --resume after a crash
+uv run python scripts/run_attributions.py --config configs/base.yaml
 uv run python scripts/run_faithfulness.py --config configs/base.yaml
-uv run python scripts/run_stability.py --config configs/base.yaml           # --resume after a crash
+uv run python scripts/run_stability.py --config configs/base.yaml
 uv run python scripts/run_stats.py --config configs/base.yaml
-uv run python scripts/run_robustness.py --config configs/base.yaml --compare-run ablation_A
+uv run python scripts/run_robustness.py --config configs/base.yaml
 uv run python scripts/make_tables.py --config configs/base.yaml
 ```
 
-One command for everything (stages run as subprocesses; `--level 1` = deletion under R1 and R2, insertion under R1, 15 stability copies, no robustness stage; `--level 2` = the full essential methodology):
+Useful options:
 
-```powershell
-uv run python scripts/run_all.py --config configs/base.yaml --level 1
-uv run python scripts/run_all.py --config configs/base.yaml --level 2
-uv run python scripts/run_all.py --config configs/ablation_A.yaml --level 2   # ablation A: without len, duration, gaps_squared
-uv run python scripts/run_all.py --config configs/ablation_B.yaml --level 2   # ablation B: also without len_weighted, var_div_len, var_div_duration
+- `--force` runs a step again and replaces its old results.
+- `--resume` continues after a crash, so KernelSHAP does not start from zero.
+- `--detectors iforest` runs only the detectors you name.
+- `--set key.path=value` changes one setting without editing the config.
+- `--level 1` (only in `run_all.py`) is a shorter version: no insertion with R2, 15 noisy copies and no robustness step.
+- `--compare-run ablation_A` (only in `run_robustness.py`) also plots the main run next to the ablation. Run the ablation first.
+
+To compare two result folders, for example ours and one from Docker:
+
+```
+uv run python scripts/compare_results.py --reference results/main --candidate results/docker/main
 ```
 
-`--force` recomputes a stage and discards its KernelSHAP checkpoints; `--resume` continues from them (a checkpoint is reused only for the same model file, explainer settings and rows).
+## Docker
 
-Restrict to some detectors with `--detectors iforest ocsvm`. Compare two result trees (fresh clone, Docker) within tolerances:
+Docker runs the project in the same environment we used, so you don't need to install Python or any packages. You only need [Docker](https://docs.docker.com/get-started/get-docker/) and Git. No GPU is needed.
 
-```powershell
-uv run python scripts/compare_results.py --reference results/main --candidate results_docker/main
+The commands below work in PowerShell, Linux and macOS terminals. Run them one by one.
+
+**1. Download the project**
+
+```
+git clone https://github.com/kamalmustafayev07/feature-attributions-anomaly-detectors.git
+cd feature-attributions-anomaly-detectors
 ```
 
-## Docker (reference environment, CPU-only)
+**2. Download the data**
 
-```powershell
+The data is not included in this repository. Download `dataset.csv` and `segments.csv` from <https://zenodo.org/records/15108715> and put both files in `data/raw/`.
+
+**3. Build the image**
+
+```
 docker build -t opssat-xai .
-docker run --rm -v ${PWD}/data:/app/data -v ${PWD}/results_docker:/app/results opssat-xai
-docker run --rm -v ${PWD}/data:/app/data -v ${PWD}/results_docker:/app/results opssat-xai uv run pytest -q
 ```
 
-The image contains no data; `data/` and `results/` are mounted at run time. The default command is `uv run python scripts/run_all.py --level 1`.
+The first build downloads all packages, so it takes a few minutes. The image needs about 4 GB of disk space.
+
+**4. Run the tests**
+
+```
+docker run --rm opssat-xai uv run pytest -q
+```
+
+All tests should pass.
+
+**5. Run the pipeline**
+
+Start with the quick check. It runs every stage for Isolation Forest only and takes a few minutes:
+
+```
+docker run --rm -v "${PWD}/data/raw:/app/data/raw:ro" -v "${PWD}/results/docker:/app/results" -v "${PWD}/figures/docker:/app/figures" opssat-xai uv run python scripts/run_all.py --config configs/base.yaml --level 2 --detectors iforest --force
+```
+
+To run the full experiment (Isolation Forest and One-Class SVM), use the same command without `--detectors iforest`. It took about 3 hours on our laptop, mostly because KernelSHAP is slow:
+
+```
+docker run --rm -v "${PWD}/data/raw:/app/data/raw:ro" -v "${PWD}/results/docker:/app/results" -v "${PWD}/figures/docker:/app/figures" opssat-xai uv run python scripts/run_all.py --config configs/base.yaml --level 2 --force
+```
+
+For the other experiments, replace `configs/base.yaml` with `configs/ablation_A.yaml`, `configs/ablation_B.yaml` or `configs/extension.yaml` (kNN and autoencoder).
+
+**6. Look at the results**
+
+Results are saved in `results/docker/main/` and figures in `figures/docker/main/`. The easiest place to start is `results/docker/main/tables/`, which has the final tables in Markdown.
+
+Good to know:
+
+- The data folder is mounted read-only, so the container cannot change it.
+- `--force` replaces the results of an earlier Docker run. It does not touch results outside `results/docker/`.
+- On Linux, the output files belong to root. To delete them, use `sudo rm -rf results/docker figures/docker`.
 
 ## Where results land
+
+The result files themselves are not in the repository, because they are large. `docs/results_summary.md` lists the main results of all four runs.
 
 ```
 data/processed/splits.json                  row indices: train-nominal / validation nominals / validation anomalies / test
@@ -92,7 +171,7 @@ results/<run>/tables/                       Markdown and LaTeX exports of the ta
 figures/<run>/                              faithfulness curves, stability box plots, example attributions, ablation comparison
 ```
 
-`<run>` is `main`, `ablation_A` or `ablation_B` after the config used. `detection/<det>_test_metrics_fpr05.json` is the secondary operating point (validation 5%-FPR threshold).
+`<run>` is `main`, `ablation_A`, `ablation_B` or `extension`, and `<det>` is the detector. `detection/<det>_test_metrics_fpr05.json` is the secondary operating point (validation 5%-FPR threshold).
 
 ## Reproducibility
 
@@ -114,26 +193,4 @@ Each timed block records wall-clock seconds, the tracemalloc peak (numpy, not to
 
 ## Status
 
-| Component | Status |
-|---|---|
-| Loader with MD5 / row count / column / Table 1 assertions (`src/opssat_xai/data/loader.py`) | implemented, verified on the Zenodo v2 file |
-| Validation split (20% of training nominals stratified by channel + all training anomalies), `splits.json` | implemented, unit-tested on synthetic data |
-| StandardScaler on train nominals only, `features.exclude` for ablation A | implemented, unit-tested |
-| Isolation Forest, One-Class SVM (validation grid), kNN fallback | implemented, unit-tested (score sign matches sklearn) |
-| PyTorch autoencoder (18-8-4-8-18, CPU, deterministic) | implemented, unit-tested (two fits identical, score = per-row MSE) |
-| Detection metrics, bootstrap CIs, max-F1 threshold, 5%-FPR secondary threshold, chance-level rule | implemented, unit-tested |
-| TreeSHAP + additivity check | implemented, unit-tested |
-| KernelSHAP with k-means background, per-row seeds, checkpoint/resume | implemented, unit-tested; OC-SVM ~2.3 s/row |
-| Validation score-distribution figure | `figures/<run>/score_distributions_validation.png` |
-| Result checksums | `results/<run>/CHECKSUMS.txt`, `scripts/checksum_results.py --verify` |
-| DEV, RND, signed / absolute rankings | implemented, unit-tested |
-| R1 / R2 replacement, batched deletion / insertion curves, AUDC | implemented, unit-tested |
-| Rank / z normalization against validation nominals, saturation check | implemented, unit-tested |
-| Stability perturbation, class-flip filter, Jaccard / Spearman / relative L2 | implemented, unit-tested |
-| Bootstrap, paired comparisons, Wilcoxon, Cohen's d_z, Cliff's delta, Holm, verdict rules, required n | implemented, unit-tested |
-| Correlation groups, group-level rankings, disagreement and false-positive subsets, runtime logging | implemented; **not yet run on real data** |
-| Scripts `prepare_data` ... `run_robustness`, `run_all`, `compare_results`, `make_tables` | implemented; exercised only on synthetic data (see `docs/reproduction_log.md` for real runs) |
-| Example figures with raw segments from `segments.csv` | implemented |
-| Dockerfile | written; **build not yet verified** (record the image digest in `docs/reproduction_log.md`) |
-
-No experimental results are reported here by design; see `docs/` once runs exist.
+All four runs are finished. The main run and both ablations were run on two laptops with matching results (0 mismatches), and the Isolation Forest part was also checked in Docker. Details are in `docs/reproduction_log.md`.

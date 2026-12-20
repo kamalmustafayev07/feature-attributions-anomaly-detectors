@@ -1,9 +1,8 @@
-"""Stage 7: correlated feature groups, group-level rankings, disagreement and false-positive subsets, example
-figures, runtime table (and the ablation comparison figure when a second run is given).
+"""Step 7: we look closer at the results and check what could affect them.
 
-Writes under results/<run>/robustness/: correlation_groups.json, group_rankings.csv, disagreement.csv,
-disagreement_audc.csv, false_positives.csv, runtime/summary.json; figures/<run>/examples_*.png, fp_examples_*.png,
-ablation_comparison.png (with --compare-run).
+We group correlated features, look at anomalies where SHAP and DEV disagree, and see which
+features cause false alarms. The example figures and the runtime table are also made here.
+With --compare-run we compare the main run with an ablation.
 
 Usage: uv run python scripts/run_robustness.py --config configs/base.yaml [--compare-run ablation_A] [--force]
 """
@@ -33,7 +32,7 @@ log = get_logger("opssat_xai.run_robustness")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Run all checks for each detector and save the tables and figures."""
     parser = build_parser("Robustness analyses: correlation groups, disagreement, false positives, runtime.")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")
     parser.add_argument("--compare-run", default=None, help="run_name of a second run (e.g. ablation_A) for the comparison figure")
@@ -65,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         tps = np.flatnonzero(A["is_tp"])
         fps = np.flatnonzero(A["is_fp"])
         shap_tp, dev_tp = A["shap"][tps], A["dev"][tps]
-        # group-level rankings
+        # compare the top features again, but for groups of correlated features
         g_shap, g_dev = group_attributions(shap_tp, groups, names), group_attributions(dev_tp, groups, names)
         top_shap = [names[i] for i in rank(shap_tp)[:, 0]] if len(tps) else []
         top_dev = [names[i] for i in rank(dev_tp)[:, 0]] if len(tps) else []
@@ -77,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             "shap_top1_in_length_duration_group": float(np.mean([group_of[f] in ablation_groups for f in top_shap])) if top_shap else np.nan,
             "dev_top1_in_length_duration_group": float(np.mean([group_of[f] in ablation_groups for f in top_dev])) if top_dev else np.nan,
         })
-        # disagreement subset
+        # anomalies where SHAP and DEV disagree
         if len(tps):
             mask = disagreement_mask(shap_tp, dev_tp, int(r_cfg["disagreement_top_k"]), float(r_cfg["disagreement_jaccard_threshold"]))
             ids = A["row_ids"][tps]
@@ -95,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
                 seg = load_segment(cfg["data"]["segments_file"], A["segment_ids"][tps[i]], cfg["data"]["columns"])
                 written.append(plot_example(data.X_test[A["test_positions"][tps[i]]], {"shap": shap_tp[i], "dev": dev_tp[i]}, names,
                                             f"{name} · anomaly {int(ids[i])} ({ch[i]})", figures_dir(cfg, f"examples_{name}_{k}.png"), segment=seg))
-        # false positives
+        # false alarms
         if len(fps):
             t_shap = top_features_table(A["shap"][fps], names, A["row_ids"][fps], 3, "shap_top")
             t_dev = top_features_table(A["dev"][fps], names, A["row_ids"][fps], 3, "dev_top")
@@ -116,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     written.append(write_csv(run_dir / "disagreement_audc.csv", pd.DataFrame(dis_audc_rows)))
     written.append(write_csv(run_dir / "false_positives.csv", pd.concat(fp_rows, ignore_index=True) if fp_rows else pd.DataFrame()))
 
-    # runtime table: every runtime*.json of this run
+    # collect the running times of all steps
     records: list[dict[str, Any]] = []
     env: dict[str, Any] = {}
     for p in sorted(Path(results_dir(cfg)).rglob("runtime*.json")):

@@ -1,6 +1,5 @@
-# Extension: explain the two optional detectors (kNN, autoencoder) with the same pipeline and
-# settings as main (18 features, 30 stability copies). A separate run, so the Holm correction
-# and every number in results/main stay unchanged.
+# Extension: the same experiment for kNN and the autoencoder, with the same settings as the main run.
+# We keep it as a separate run, so the main results and their Holm correction do not change.
 include:
   - base.yaml
 

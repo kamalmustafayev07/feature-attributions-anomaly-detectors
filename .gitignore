@@ -7,13 +7,13 @@ __pycache__/
 build/
 dist/
 
-# Data (downloaded from Zenodo, never committed) and derived artifacts
+# Data: downloaded from Zenodo, never committed
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
 
-# Results and figures: keep the placeholders; Level 1/2 run outputs are added explicitly with git add -f
+# Results and figures: only the empty folders are kept, add result files with git add -f
 results/*
 !results/.gitkeep
 figures/*
@@ -26,8 +26,13 @@ figures/*
 Thumbs.db
 .DS_Store
 
-# Working documents kept out of the code repository
+# Our working documents
 *.docx
 
-# Paper and slides (kept out of the code repository)
+# Paper and slides
 reports/
+
+# Local files
+paper_plan.md
+getPDF.jsp.pdf
+oppsat_xai.pdf

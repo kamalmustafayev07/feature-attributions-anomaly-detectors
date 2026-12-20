@@ -1,10 +1,8 @@
-"""Stage 4: deletion / insertion curves under R1 and R2 for every explained anomaly, AUDC per anomaly.
+"""Step 4: we test if the explanations are faithful, using deletion and insertion.
 
-Writes under results/<run>/<det>/: faithfulness_<strategy>_<direction>.csv (long format), audc_per_anomaly.csv,
-faithfulness_meta.json (normalizer, rank saturation), runtime_faithfulness.json; figures/<run>/faithfulness_<det>_<strategy>.png.
-
-The config key ``faithfulness.plan`` (direction -> strategies) restricts the (strategy, direction) pairs; run_all.py
-sets it from ``faithfulness.level1_plan`` for ``--level 1``.
+We take the rankings from run_attributions.py and replace or restore the features in that
+order. If a ranking is good, the anomaly score should change quickly. We save the area under
+each curve (AUDC), and run_stats.py compares them later.
 
 Usage: uv run python scripts/run_faithfulness.py --config configs/base.yaml [--detectors ...] [--force]
 """
@@ -36,7 +34,7 @@ log = get_logger("opssat_xai.run_faithfulness")
 
 
 def planned_pairs(cfg: dict[str, Any]) -> list[tuple[str, str]]:
-    """(strategy, direction) pairs to run: ``faithfulness.plan`` if present, else the full product."""
+    """Which tests to run. We run all of them, unless the config asks for fewer."""
     f = cfg["faithfulness"]
     plan = f.get("plan")
     if plan:
@@ -45,7 +43,7 @@ def planned_pairs(cfg: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Compute the curves and their areas for each detector, then save the tables and plots."""
     parser = build_parser("Deletion / insertion faithfulness curves and AUDC.")
     parser.add_argument("--detectors", nargs="+", default=None, help="subset of detectors_in_scope")
     args = parser.parse_args(argv)

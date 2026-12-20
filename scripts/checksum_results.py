@@ -1,9 +1,9 @@
-"""Write or verify ``CHECKSUMS.txt`` (SHA-256 of every result file) for one results tree.
+"""Saves a checksum for every result file, or checks if any file has changed since then.
 
-``scripts/run_all.py`` writes it at the end of a run.
+run_all.py already does the saving at the end of a run.
 
 Usage: uv run python scripts/checksum_results.py --dir results/main [--verify]
-Exit code 0 = written / all files intact, 1 = at least one file differs or is missing.
+Exit code: 0 = everything fine, 1 = a file is missing or has changed.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from opssat_xai.io import CHECKSUM_FILE, resolve, verify_checksums, write_checks
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point."""
+    """Write the checksums, or check them with --verify."""
     parser = argparse.ArgumentParser(description="Write or verify CHECKSUMS.txt for a results tree.")
     parser.add_argument("--dir", required=True, help="results/<run_name>")
     parser.add_argument("--verify", action="store_true", help="verify instead of write")

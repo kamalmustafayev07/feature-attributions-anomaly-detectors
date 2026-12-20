@@ -1,7 +1,7 @@
-"""Explainers behind one contract: attribute(X) -> (n, d), positive = pushes the anomaly score up.
+"""The three explainers: SHAP, DEV and RND.
 
-``build_shap_explainer`` maps the configured SHAP flavour to a detector; ``load_attributions`` reads the
-``attributions_clean.npz`` written by scripts/run_attributions.py.
+Each one gives every feature an attribution. Positive means the feature raises the anomaly score.
+The functions below pick the right SHAP method for a detector and save or load the results.
 """
 
 from __future__ import annotations
@@ -16,12 +16,12 @@ from opssat_xai.seeds import int_seed
 
 
 def shap_method_for(detector_name: str, cfg: dict[str, Any]) -> str:
-    """Configured SHAP flavour (shap_tree / shap_kernel) for a detector."""
+    """Which SHAP method the config sets for this detector."""
     return str(cfg["explainers"]["shap_for_detector"][detector_name])
 
 
 def build_shap_explainer(detector: Any, cfg: dict[str, Any], X_train_nominal: np.ndarray, method: str | None = None) -> Any:
-    """Instantiate the SHAP explainer for ``detector`` (background built from the standardized train nominals)."""
+    """Create the SHAP explainer for a trained detector."""
     from opssat_xai.explainers.base import score_function
     from opssat_xai.explainers.shap_kernel import KernelShapExplainer, make_background
     from opssat_xai.explainers.shap_tree import TreeShapExplainer
@@ -41,7 +41,7 @@ def build_shap_explainer(detector: Any, cfg: dict[str, Any], X_train_nominal: np
 
 
 def save_attributions(path: str | Path, **arrays: Any) -> Path:
-    """Write an ``.npz`` of attribution arrays (strings stored as unicode arrays, no pickling)."""
+    """Save the attributions of one detector."""
     p = resolve(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     np.savez(p, **{k: np.asarray(v) for k, v in arrays.items()})
@@ -49,6 +49,6 @@ def save_attributions(path: str | Path, **arrays: Any) -> Path:
 
 
 def load_attributions(path: str | Path) -> dict[str, np.ndarray]:
-    """Read an ``.npz`` written by :func:`save_attributions` into a dict of arrays."""
+    """Load saved attributions."""
     with np.load(resolve(path), allow_pickle=False) as z:
         return {k: z[k] for k in z.files}

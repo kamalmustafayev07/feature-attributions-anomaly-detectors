@@ -1,4 +1,4 @@
-"""Stability box plots: one panel per metric, one box per explainer, per-anomaly means as the samples."""
+"""Box plots for the stability test."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ METRIC_LABELS = {"jaccard3": "Jaccard@3", "jaccard5": "Jaccard@5", "spearman": "
 
 def plot_stability_boxes(stability_df: pd.DataFrame, detector: str, out_path: str | Path,
                          metrics: tuple[str, ...] = ("jaccard3", "jaccard5", "spearman", "rel_l2")) -> Path:
-    """Box plots of per-anomaly mean stability metrics per explainer for one detector."""
+    """One plot per stability measure and one box per explainer."""
     per = per_anomaly_means(stability_df[stability_df["detector"] == detector], metrics)
     explainers = [e for e in ("shap", "dev", "rnd") if e in set(per["explainer"])]
     fig, axes = plt.subplots(1, len(metrics), figsize=(3.0 * len(metrics), 3.4), squeeze=False)

@@ -1,4 +1,4 @@
-"""Example attribution bar charts (SHAP vs DEV for one segment), optionally with the raw segment from segments.csv."""
+"""Plots SHAP and DEV side by side for a single segment."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from opssat_xai.plotting import EXPLAINER_LABELS, explainer_color, style_axes
 
 
 def load_segment(segments_csv: str | Path, segment_id: object, cfg_columns: dict[str, str]) -> pd.DataFrame | None:
-    """Rows of segments.csv (columns channel,timestamp,value,label,sampling,anomaly,segment,train) for one segment id, or ``None``."""
+    """Get the raw telemetry of one segment, or None if it is not found."""
     p = resolve(segments_csv)
     if not p.exists():
         return None
@@ -21,7 +21,7 @@ def load_segment(segments_csv: str | Path, segment_id: object, cfg_columns: dict
     df = pd.read_csv(p)
     if seg_col not in df.columns:
         return None
-    sub = df[df[seg_col] == segment_id]
+    sub = df[df[seg_col].astype(str) == str(segment_id)]  # saved results keep the id as text
     return sub if len(sub) else None
 
 
@@ -29,7 +29,7 @@ def plot_example(
     x_std: np.ndarray, attributions: dict[str, np.ndarray], feature_names: list[str], title: str, out_path: str | Path,
     segment: pd.DataFrame | None = None, value_col: str = "value", time_col: str = "timestamp",
 ) -> Path:
-    """Horizontal bars of attribution per feature for each explainer in ``attributions``; raw segment panel if given."""
+    """Bar chart of the attributions, with the raw telemetry next to it if we have it."""
     d = len(feature_names)
     n_panels = 1 + (1 if segment is not None else 0)
     fig, axes = plt.subplots(1, n_panels, figsize=(5.2 * n_panels, 0.28 * d + 1.6), squeeze=False)
@@ -52,9 +52,15 @@ def plot_example(
     style_axes(ax)
     if segment is not None:
         ax2 = axes[0][1]
-        xcol = time_col if time_col in segment.columns else None
+        if time_col in segment.columns:
+            t = pd.to_datetime(segment[time_col])
+            x, xlabel = (t - t.iloc[0]).dt.total_seconds(), "seconds since the start of the segment"
+        else:
+            x, xlabel = np.arange(len(segment)), "point"
         if value_col in segment.columns:
-            ax2.plot(segment[xcol] if xcol else np.arange(len(segment)), segment[value_col], color="#1a1a19", linewidth=1.2)
+            ax2.plot(x, segment[value_col], color="#1a1a19", linewidth=1.2)
+        ax2.set_xlabel(xlabel)
+        ax2.set_ylabel(value_col)
         ax2.set_title("raw telemetry segment", fontsize=10)
         style_axes(ax2)
     fig.tight_layout()

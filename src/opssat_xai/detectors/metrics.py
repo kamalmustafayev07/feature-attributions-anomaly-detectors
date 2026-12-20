@@ -1,4 +1,4 @@
-"""Detection metrics: PR-AUC (average precision), ROC-AUC, thresholded metrics, row bootstrap CIs, chance rule."""
+"""Measures of detection quality, used in run_detection.py."""
 
 from __future__ import annotations
 
@@ -20,14 +20,14 @@ from opssat_xai.seeds import rng
 
 
 def auc_metrics(y: np.ndarray, scores: np.ndarray) -> dict[str, float]:
-    """PR-AUC via ``average_precision_score`` and ROC-AUC from raw scores."""
+    """PR-AUC and ROC-AUC. Both use the scores directly and need no threshold."""
     y = np.asarray(y).astype(int)
     scores = np.asarray(scores, dtype=np.float64)
     return {"pr_auc": float(average_precision_score(y, scores)), "roc_auc": float(roc_auc_score(y, scores))}
 
 
 def threshold_metrics(y: np.ndarray, pred: np.ndarray) -> dict[str, float | int]:
-    """Precision, recall, F1, MCC, accuracy and TP/FP/FN/TN at a fixed prediction."""
+    """Precision, recall, F1 and similar measures for a given set of alarms."""
     y = np.asarray(y).astype(int)
     pred = np.asarray(pred).astype(int)
     tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
@@ -44,7 +44,7 @@ def threshold_metrics(y: np.ndarray, pred: np.ndarray) -> dict[str, float | int]
 def bootstrap_auc_ci(
     y: np.ndarray, scores: np.ndarray, B: int = 2000, seed: int = 0, alpha: float = 0.05
 ) -> dict[str, float]:
-    """Percentile bootstrap over rows for PR-AUC and ROC-AUC. Resamples lacking a class are redrawn."""
+    """Confidence intervals for PR-AUC and ROC-AUC, from resampled rows. Samples with only one class are redrawn."""
     y = np.asarray(y).astype(int)
     scores = np.asarray(scores, dtype=np.float64)
     n = len(y)
@@ -71,18 +71,18 @@ def bootstrap_auc_ci(
 
 
 def chance_pr_auc(y: np.ndarray) -> float:
-    """Expected PR-AUC of a random scorer = positive rate."""
+    """PR-AUC of a random detector, which equals the share of anomalies."""
     y = np.asarray(y).astype(int)
     return float(y.mean())
 
 
 def at_chance(ci_low: float, ci_high: float, chance: float) -> bool:
-    """A detector is 'at chance' unless its PR-AUC CI lies entirely above the chance level (covers worse-than-random too)."""
+    """True if the confidence interval of PR-AUC is not fully above the chance level."""
     return bool(ci_low <= chance)
 
 
 def evaluate_detector(detector: Any, X: np.ndarray, y: np.ndarray, B: int, seed: int, alpha: float = 0.05) -> dict[str, Any]:
-    """AUC metrics with CIs plus thresholded metrics at the detector's stored threshold."""
+    """Compute all detection measures for one detector."""
     scores = detector.score(X)
     out: dict[str, Any] = {"detector": detector.name, "n": int(len(y)), "n_positive": int(np.asarray(y).sum())}
     out.update(bootstrap_auc_ci(y, scores, B=B, seed=seed, alpha=alpha))

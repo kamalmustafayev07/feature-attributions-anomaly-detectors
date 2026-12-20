@@ -1,12 +1,9 @@
-"""Decision rules frozen on 2026-11-05 (execution plan, section 1.2 #10). Nothing here hard-codes a result.
+"""Our decision rules for Q1 to Q3. They turn the numbers from paired.py into clear verdicts.
 
-* SHAP is *faithful* (Q1) if it beats RND under BOTH R1 and R2 with the paired CI excluding 0.
-* SHAP is *better* than DEV if the mean advantage >= margin (0.05) AND the CI excludes 0.
-* *equivalent* if the CI lies entirely inside (-margin, +margin).
-* *worse* (symmetric rule) if the mean disadvantage >= margin AND the CI excludes 0.
-* otherwise *inconclusive*, reported with the n needed for a +/-margin CI half-width from the observed SD.
-* z-normalized AUDC uses its own margin (``margin_by_metric``); the headline scale per detector follows the
-  saturation rule (:func:`primary_metric_for`); Q2 is answered by :func:`stability_verdict` (docs/decisions.md #1, #4).
+Q1: SHAP is faithful if it beats RND in deletion with both R1 and R2.
+Q2: an explainer is stable if its top features and its full ranking stay similar enough.
+Q3: SHAP is better than DEV, worse or equivalent, depending on our margin.
+If the data cannot settle it, we call the result inconclusive.
 """
 
 from __future__ import annotations
@@ -20,7 +17,7 @@ import pandas as pd
 
 
 class Verdict(str, Enum):
-    """Outcome of a paired comparison (difference oriented so that positive favours SHAP)."""
+    """Possible results when SHAP is compared with another explainer."""
 
     BETTER = "better"
     WORSE = "worse"
@@ -29,7 +26,7 @@ class Verdict(str, Enum):
 
 
 def comparison_verdict(mean_diff: float, ci_low: float, ci_high: float, margin: float = 0.05) -> Verdict:
-    """Apply the frozen rules to one paired comparison."""
+    """Decide whether SHAP is better, worse or equivalent, or whether the result is inconclusive."""
     if not all(np.isfinite([mean_diff, ci_low, ci_high])):
         return Verdict.INCONCLUSIVE
     if mean_diff >= margin and ci_low > 0:
@@ -42,33 +39,33 @@ def comparison_verdict(mean_diff: float, ci_low: float, ci_high: float, margin: 
 
 
 def beats_floor(mean_diff: float, ci_low: float) -> bool:
-    """True if the advantage over the floor is positive with a CI excluding 0."""
+    """True if SHAP is better and the confidence interval is above 0."""
     return bool(np.isfinite(mean_diff) and np.isfinite(ci_low) and mean_diff > 0 and ci_low > 0)
 
 
 def faithful_verdict(by_strategy: dict[str, tuple[float, float, float]]) -> str:
-    """``'faithful'`` iff SHAP beats RND under BOTH R1 and R2; input maps strategy -> (mean_diff, ci_low, ci_high)."""
+    """SHAP is faithful only if it beats RND with both R1 and R2."""
     if not {"R1", "R2"} <= set(by_strategy):
         return "inconclusive"
     return "faithful" if all(beats_floor(by_strategy[s][0], by_strategy[s][1]) for s in ("R1", "R2")) else "not_faithful"
 
 
 def required_n(sd: float, half_width: float = 0.05, z: float = 1.959964) -> int | None:
-    """Rows needed for a normal-approximation CI half-width of ``half_width`` given the observed SD of differences."""
+    """Number of anomalies needed for a clear answer, based on how much the differences vary."""
     if sd is None or not np.isfinite(sd) or sd <= 0 or half_width <= 0:
         return None
     return int(math.ceil((z * sd / half_width) ** 2))
 
 
 def margin_for(metric: str, margin: float, margin_by_metric: dict[str, float] | None = None) -> float:
-    """Margin for one comparison table row: the metric-specific one if configured, else the frozen rank margin."""
+    """Margin for one measure. The z scale has its own."""
     if margin_by_metric and metric in margin_by_metric:
         return float(margin_by_metric[metric])
     return float(margin)
 
 
 def add_verdicts(table: pd.DataFrame, margin: float = 0.05, margin_by_metric: dict[str, float] | None = None) -> pd.DataFrame:
-    """Add ``margin`` (per row, from the ``metric`` column), ``verdict`` and ``required_n`` to a comparison table."""
+    """Add the margin, the verdict and the required number of anomalies to a comparison table."""
     out = table.copy()
     if not len(out):
         out["margin"] = []
@@ -84,7 +81,7 @@ def add_verdicts(table: pd.DataFrame, margin: float = 0.05, margin_by_metric: di
 
 
 def primary_metric_for(saturation_fraction: float | None, switch_fraction: float = 0.5, override: str | None = None) -> str:
-    """Headline AUDC scale for one detector by the frozen saturation rule (``override`` = 'rank' | 'z' pins it)."""
+    """Choose the rank or z scale for a detector. The config can also set it directly."""
     if override in ("rank", "z"):
         return f"audc_{override}"
     if saturation_fraction is not None and np.isfinite(saturation_fraction) and saturation_fraction > switch_fraction:
@@ -95,7 +92,7 @@ def primary_metric_for(saturation_fraction: float | None, switch_fraction: float
 def stability_verdict(
     jaccard_ci: tuple[float, float], spearman_ci: tuple[float, float], jaccard_bound: float = 0.5, spearman_bound: float = 0.7
 ) -> str:
-    """'stable' if both CIs lie above their bounds, 'unstable' if either lies entirely below, else 'inconclusive'."""
+    """Stable if both intervals are above their limits, unstable if one is fully below, otherwise inconclusive."""
     j_lo, j_hi = jaccard_ci
     s_lo, s_hi = spearman_ci
     if not all(np.isfinite([j_lo, j_hi, s_lo, s_hi])):
@@ -110,7 +107,7 @@ def stability_verdict(
 def absolute_stability_verdicts(
     stability_summary: pd.DataFrame, bounds: dict[str, float] | None = None, explainers: tuple[str, ...] = ("shap", "dev", "rnd")
 ) -> dict[str, dict[str, str]]:
-    """:func:`stability_verdict` per (detector, explainer) from a ``detector, explainer, metric, ci_low, ci_high`` table."""
+    """Stability verdict for every detector and explainer."""
     b = {"jaccard3": 0.5, "spearman": 0.7, **(bounds or {})}
     out: dict[str, dict[str, str]] = {}
     if not len(stability_summary):
@@ -139,7 +136,7 @@ def research_question_verdicts(
     margin_by_metric: dict[str, float] | None = None,
     stability_absolute: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Q1 (faithful vs RND, deletion, both strategies), Q2 and Q3 summaries per detector from the comparison tables."""
+    """Collect the answers to Q1, Q2 and Q3 for each detector."""
     out: dict[str, Any] = {"metric": metric, "margin": margin, "margin_by_metric": margin_by_metric or {},
                            "metric_by_detector": metric_by_detector or {}, "detectors": {}}
     for detector in sorted(set(faith.get("detector", pd.Series(dtype=str))) | set(stab.get("detector", pd.Series(dtype=str)))):
