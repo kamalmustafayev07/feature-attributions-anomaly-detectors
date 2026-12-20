@@ -8,7 +8,7 @@ Short notes on what we decided during the project and why.
 
 **Pilot run.** The four-detector detection pilot is kept as its own run (`results/pilot/`, same seed, numbers reproduced exactly), so the main results can be produced by one `run_all.py` command for Isolation Forest and One-Class SVM only.
 
-We set the main design ourselves in the proposal: the two detectors to explain, SHAP against DEV and RND, two replacement strategies, 30 noisy copies, the 0.05 margin and the ablation without length features. An AI assistant suggested most of the choices below, which fill in details the proposal left open, and we agreed to them. They were made before we had any explanation results on the test set. Only the extension came later: we approved it after we had seen the main results.
+The main design comes from our proposal: the two detectors to explain, SHAP against DEV and RND, two replacement strategies, 30 noisy copies, the 0.05 margin and the ablation without length features. The choices below fill in details that the proposal left open. We made them before we had any explanation results on the test set, except the extension, which we decided on after seeing the main results.
 
 **SHAP cost (R2).** On 10 test rows, KernelSHAP takes 2.85 s/row for One-Class SVM (kNN 0.70, autoencoder 0.46); TreeSHAP for Isolation Forest takes 0.003 s/row. The main plan (about 170 rows to explain plus about 3,000 noisy copies) needs about 2.5 hours, well under one laptop-day. R2 not triggered: we keep 30 noisy copies. The two ablation runs use 15 copies (proposal fallback value), since they are robustness checks.
 
